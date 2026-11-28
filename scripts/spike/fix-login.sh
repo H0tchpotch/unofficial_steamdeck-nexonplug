@@ -211,7 +211,7 @@ if [ "$MODE" = "url" ] || [ "$MODE" = "callback" ]; then
   run_win() {
     env STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_ROOT" \
         STEAM_COMPAT_DATA_PATH="$PREFIX" \
-        "$RUNTIME" --verb=waitforexitandrun -- "$PROTON" waitforexitandrun "$@"
+        "$RUNTIME" --verb=waitforexitandrun -- "$PROTON/proton" waitforexitandrun "$@"
   }
 
   scheme="${URL%%:*}"
@@ -250,7 +250,7 @@ log
 run_win() {
   env STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_ROOT" \
       STEAM_COMPAT_DATA_PATH="$PREFIX" \
-      "$RUNTIME" --verb=waitforexitandrun -- "$PROTON" waitforexitandrun "$@"
+      "$RUNTIME" --verb=waitforexitandrun -- "$PROTON/proton" waitforexitandrun "$@"
 }
 
 reg_add() {
