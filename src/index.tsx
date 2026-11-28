@@ -57,28 +57,34 @@ const getStatus = callable<[], Status>("get_status");
 const getLogTail = callable<[number], string>("get_log_tail");
 const submitCallback = callable<[string], CallbackResult>("submit_callback");
 const prepareLaunch = callable<[], PreparedLaunch>("prepare_launch_script");
+const getSavedShortcutAppid = callable<[], number | null>("get_shortcut_appid");
+const saveShortcutAppid = callable<[number], boolean>("set_shortcut_appid");
 const beginCallback = callable<[], BridgeResult>("begin_callback");
 const endCallback = callable<[], BridgeResult>("end_callback");
 const getCallbackStatus = callable<[], BridgeStatus>("callback_status");
 
 const SHORTCUT_APP_TYPE = 1073741824;
 
-function findShortcut(name: string, target?: string): number | null {
+function findShortcuts(name: string, target?: string): number[] {
   const w = window as any;
+  const found: number[] = [];
   for (const app of w.appStore?.allApps ?? []) {
     if (app.app_type !== SHORTCUT_APP_TYPE) continue;
-    if (app.display_name === name) return app.appid;
+    if (app.display_name === name) {
+      found.push(app.appid);
+      continue;
+    }
     if (target) {
       try {
         const details = w.appDetailsStore?.GetAppDetails(app.appid);
         const exe = (details?.strShortcutExe ?? "").replace(/^"|"$/g, "");
-        if (exe === target) return app.appid;
+        if (exe === target) found.push(app.appid);
       } catch {
         // appDetailsStore may not be ready yet
       }
     }
   }
-  return null;
+  return found;
 }
 
 async function waitForApp(appid: number): Promise<void> {
@@ -98,10 +104,19 @@ async function ensureShortcut(): Promise<string> {
     if (!prepared.ok || !prepared.path || !prepared.target) {
       throw new Error(prepared.error ?? "실행 스크립트를 만들지 못했습니다.");
     }
-    const apps = (window as any).SteamClient?.Apps;
+    const w = window as any;
+    const apps = w.SteamClient?.Apps;
     if (!apps) throw new Error("SteamClient API를 사용할 수 없습니다.");
 
-    let appid = findShortcut("NexonPlug", prepared.target);
+    let appid = await getSavedShortcutAppid().catch(() => null);
+    if (appid && w.appStore && !w.appStore.GetAppOverviewByAppID?.(appid)) {
+      appid = null;
+    }
+
+    const matches = findShortcuts("NexonPlug", prepared.target);
+    if (appid && !matches.includes(appid)) matches.push(appid);
+    if (!appid && matches.length > 0) appid = matches[0];
+
     if (!appid) {
       const created: number = await apps.AddShortcut(
         "NexonPlug",
@@ -116,10 +131,24 @@ async function ensureShortcut(): Promise<string> {
       await waitForApp(created);
     }
 
+    for (const duplicate of matches) {
+      if (duplicate === appid) continue;
+      try {
+        await apps.RemoveShortcut(duplicate);
+      } catch {
+        // Ignore a stale duplicate; the managed appid stays valid.
+      }
+    }
+
     await apps.SetShortcutName(appid, "NexonPlug");
     await apps.SetShortcutExe(appid, prepared.target);
     await apps.SetShortcutStartDir(appid, prepared.startDir ?? "");
     await apps.SetShortcutLaunchOptions(appid, `"${prepared.path}" %command%`);
+    try {
+      await saveShortcutAppid(appid);
+    } catch {
+      // The shortcut still works for this session; retry on next load.
+    }
     return `Steam 라이브러리에 등록됨 (appid ${appid})`;
   })().finally(() => {
     shortcutPromise = null;
@@ -309,7 +338,7 @@ function Content() {
             disabled={shortcutBusy}
             onClick={() => void createShortcut()}
           >
-            {shortcutBusy ? "만드는 중…" : "비 Steam 바로가기 만들기"}
+            {shortcutBusy ? "처리 중…" : "바로가기 정리/다시 만들기"}
           </ButtonItem>
         </PanelSectionRow>
         {shortcutResult && (
@@ -319,8 +348,7 @@ function Content() {
         )}
         <PanelSectionRow>
           <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
-            Steam 라이브러리의 비 Steam 게임에 NexonPlug 타일이 생깁니다. 기존 타일이 있으면
-            새로 만들지 않습니다.
+            기존 NexonPlug 타일을 재사용합니다. 중복 타일은 자동으로 제거합니다.
           </div>
         </PanelSectionRow>
       </PanelSection>

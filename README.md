@@ -53,7 +53,7 @@ The plugin reads:
 - Optional host URL handlers.
 - Recent log lines with callback URLs and tokens redacted.
 
-When the plugin frontend loads, it also creates the Steam non-Steam shortcut automatically if it is missing. The shortcut uses `launch.sh` as a `%command%` wrapper so Steam keeps its Proton/runtime and the dedicated prefix. If automatic creation fails, the "비 Steam 바로가기 만들기" button retries.
+When the plugin frontend loads, it creates or reuses the Steam non-Steam shortcut automatically. It stores the managed appid, reuses it on later loads, and removes duplicate `NexonPlug` tiles. The shortcut uses `launch.sh` as a `%command%` wrapper so Steam keeps its Proton/runtime and the dedicated prefix. If automatic creation fails, the "바로가기 정리/다시 만들기" button retries.
 
 The "자동 로그인 콜백" button registers a temporary `ngm://`/`nexonplug://` host bridge for 10 minutes. The browser returns to the official launcher automatically, so no text input is needed. The bridge validates the scheme, passes the URL to the official NGM/NexonPlug once, and removes itself after the callback, on unload, or after the 10-minute expiry. No token is stored or logged. No client file is modified.
 
