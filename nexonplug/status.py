@@ -96,9 +96,11 @@ def _compatibility_tools(steam: Path) -> list[Path]:
     return tools
 
 
-def _ge_major(name: str) -> int:
-    match = re.match(r"GE-Proton(\d+)-", name, re.IGNORECASE)
-    return int(match.group(1)) if match else 0
+def _ge_version(name: str) -> tuple[int, int]:
+    match = re.match(r"GE-Proton(\d+)-(\d+)", name, re.IGNORECASE)
+    if not match:
+        return (0, 0)
+    return (int(match.group(1)), int(match.group(2)))
 
 
 def find_proton(steam: Path | None) -> tuple[str, Path] | None:
@@ -107,8 +109,8 @@ def find_proton(steam: Path | None) -> tuple[str, Path] | None:
     tools = _compatibility_tools(steam)
     ge = [directory for directory in tools if "ge-proton" in directory.name.lower()]
     if ge:
-        best = max(ge, key=lambda directory: _ge_major(directory.name))
-        if _ge_major(best.name) >= 11:
+        best = max(ge, key=lambda directory: _ge_version(directory.name))
+        if _ge_version(best.name)[0] >= 11:
             return best.name, best
     common = steam / "steamapps/common"
     for name in PROTON_NAMES:

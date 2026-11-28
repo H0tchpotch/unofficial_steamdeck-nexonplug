@@ -98,6 +98,16 @@ class StatusTests(unittest.TestCase):
             found = find_proton(home)
             self.assertEqual(found[0], "GE-Proton11-3")
 
+    def test_ge_proton_11_14_beats_11_3(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            for name in ("GE-Proton11-3", "GE-Proton11-14"):
+                ge = home / "compatibilitytools.d" / name
+                ge.mkdir(parents=True)
+                (ge / "proton").write_text("#!/bin/sh\n")
+            found = find_proton(home)
+            self.assertEqual(found[0], "GE-Proton11-14")
+
     def test_ge_proton_10_does_not_override_official_11(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
