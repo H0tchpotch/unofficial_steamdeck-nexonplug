@@ -95,6 +95,26 @@ async function waitForApp(appid: number): Promise<void> {
   }
 }
 
+function shortcutDetails(appid: number): Promise<any> {
+  const apps = (window as any).SteamClient?.Apps;
+  return new Promise((resolve) => {
+    if (!apps?.RegisterForAppDetails) {
+      resolve(undefined);
+      return;
+    }
+    let registration: any;
+    const timer = setTimeout(() => {
+      registration?.unregister?.();
+      resolve(undefined);
+    }, 2500);
+    registration = apps.RegisterForAppDetails(appid, (details: any) => {
+      clearTimeout(timer);
+      queueMicrotask(() => registration?.unregister?.());
+      resolve(details);
+    });
+  });
+}
+
 let shortcutPromise: Promise<string> | null = null;
 
 async function ensureShortcut(): Promise<string> {
@@ -144,6 +164,18 @@ async function ensureShortcut(): Promise<string> {
     await apps.SetShortcutExe(appid, prepared.target);
     await apps.SetShortcutStartDir(appid, prepared.startDir ?? "");
     await apps.SetShortcutLaunchOptions(appid, `"${prepared.path}" %command%`);
+    try {
+      const details = await shortcutDetails(appid);
+      const resolution = details?.strResolutionOverride;
+      if (!resolution || resolution === "Default" || resolution === "Native") {
+        await apps.SetAppResolutionOverride(appid, "1600x1000");
+        if (!details?.bOverrideInternalResolution) {
+          await apps.ToggleOverrideResolutionForInternalDisplay(appid);
+        }
+      }
+    } catch {
+      // Resolution override is best-effort; the launcher still runs.
+    }
     try {
       await saveShortcutAppid(appid);
     } catch {
