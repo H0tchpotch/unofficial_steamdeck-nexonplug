@@ -24,6 +24,9 @@ class LaunchScriptTests(unittest.TestCase):
         self.assertIn("bridge_cli.py", script)
         self.assertIn("begin", script)
         self.assertIn("trap ", script)
+        self.assertIn("umask 077", script)
+        self.assertIn("export PATH=/usr/bin:/bin", script)
+        self.assertIn("python_bin=/usr/bin/python3", script)
 
     def test_prepare_launch_script(self):
         with tempfile.TemporaryDirectory() as temporary:

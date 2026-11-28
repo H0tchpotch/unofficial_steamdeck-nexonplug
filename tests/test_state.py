@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,10 @@ class StateTests(unittest.TestCase):
             set_shortcut_appid(123456, home)
             self.assertEqual(get_shortcut_appid(home), 123456)
             self.assertEqual(read_state(home)["shortcut_appid"], 123456)
+            if os.name != "nt":
+                state = home / ".local/share/nexonplug-decky/state.json"
+                self.assertEqual(state.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(state.parent.stat().st_mode & 0o777, 0o700)
 
     def test_rejects_invalid_appid(self):
         with tempfile.TemporaryDirectory() as temporary:

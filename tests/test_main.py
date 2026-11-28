@@ -44,15 +44,19 @@ class MainTests(unittest.TestCase):
                 "LD_LIBRARY_PATH_ORIG": "/orig",
                 "LD_LIBRARY_PATH": "/bad",
                 "PYTHONPATH": "/python",
+                "BASH_ENV": "/evil",
+                "LD_PRELOAD": "/evil.so",
                 "WINEDEBUG": "+all",
             },
             clear=False,
         ):
             env = main._callback_env(Path("/prefix"), Path("/steam"))
         self.assertEqual(env["LD_LIBRARY_PATH"], "/orig")
-        self.assertNotIn("PYTHONPATH", env)
+        for name in ("PYTHONPATH", "BASH_ENV", "LD_PRELOAD"):
+            self.assertNotIn(name, env)
         self.assertEqual(env["WINEDEBUG"], "-all")
         self.assertEqual(env["PROTON_LOG"], "0")
+        self.assertEqual(env["PATH"], "/usr/bin:/bin")
 
     def test_invalid_callback_is_rejected_without_subprocess(self):
         with patch("main.subprocess.run") as run:

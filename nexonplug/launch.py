@@ -6,7 +6,9 @@ running, then removes it on exit. No permanent global URL handler is left.
 
 from __future__ import annotations
 
+import os
 import shlex
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -34,8 +36,10 @@ def build_launch_script(
     bridge = shlex.quote(str(bridge_cli))
     return "\n".join(
         [
-            "#!/usr/bin/env bash",
+            "#!/bin/bash",
             "set -euo pipefail",
+            "umask 077",
+            "export PATH=/usr/bin:/bin",
             f"export STEAM_COMPAT_DATA_PATH={shlex.quote(str(prefix))}",
             f"export STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam))}",
             "export WINEDEBUG=-all",
@@ -44,9 +48,11 @@ def build_launch_script(
             "# The callback bridge lives only while this launcher runs.",
             'bridge_log="$HOME/.local/share/nexonplug-decky/logs/bridge.log"',
             'mkdir -p "$(dirname "$bridge_log")"',
+            "python_bin=/usr/bin/python3",
+            '[ -x "$python_bin" ] || python_bin=python3',
             f"bridge_cli={bridge}",
-            'begin_bridge() { python3 "$bridge_cli" begin >> "$bridge_log" 2>&1 || true; }',
-            'end_bridge() { python3 "$bridge_cli" end >> "$bridge_log" 2>&1 || true; }',
+            'begin_bridge() { "$python_bin" "$bridge_cli" begin >> "$bridge_log" 2>&1 || true; }',
+            'end_bridge() { "$python_bin" "$bridge_cli" end >> "$bridge_log" 2>&1 || true; }',
             "begin_bridge",
             "trap end_bridge EXIT",
             "",
@@ -85,10 +91,24 @@ def prepare_launch_script(home: Path | None = None) -> dict[str, Any]:
 
     data_dir = home / DATA_REL
     data_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        data_dir.chmod(0o700)
+    except OSError:
+        pass
     script = data_dir / "launch.sh"
     content = build_launch_script(prefix, steam, proton[1], runtime[1], BRIDGE_CLI)
     if not script.is_file() or script.read_text(encoding="utf-8") != content:
-        script.write_text(content, encoding="utf-8")
+        descriptor, temporary = tempfile.mkstemp(prefix=".launch-", dir=str(data_dir))
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            os.chmod(temporary, 0o755)
+            os.replace(temporary, script)
+        finally:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
     script.chmod(0o755)
     return {
         "ok": True,

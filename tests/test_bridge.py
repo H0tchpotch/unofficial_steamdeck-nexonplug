@@ -54,6 +54,8 @@ class BridgeTests(unittest.TestCase):
             self.assertIn("STEAM_COMPAT_DATA_PATH", script)
             self.assertIn("trap cleanup EXIT", script)
             self.assertIn("callback scheme=", script)
+            self.assertIn("umask 077", script)
+            self.assertIn("export PATH=/usr/bin:/bin", script)
             self.assertGreater(
                 script.index("trap cleanup EXIT"),
                 script.index('[ -f "$marker" ]'),

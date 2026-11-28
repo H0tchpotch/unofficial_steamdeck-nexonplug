@@ -24,7 +24,7 @@ Status: P1 diagnostics, automatic Steam shortcut, and temporary login callback b
 Requires Node.js and npm.
 
 ```bash
-npm install
+npm ci --ignore-scripts
 npm run build
 ```
 
@@ -79,12 +79,18 @@ Default flow is a manual callback: fix the browser association, log in in the ho
 - No client files are modified.
 - No credentials or cookies are collected.
 - Callback URLs are validated and never logged.
-- Host URL handlers are opt-in.
+- The URL bridge exists only while the launcher runs.
+- Runtime dependencies: `npm audit --omit=dev` reports 0 vulnerabilities.
+- Build with `npm ci --ignore-scripts` and verify release `SHA256SUMS`.
+
+See `SECURITY.md` for the threat model and residual risks.
 
 ## Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
+npx tsc --noEmit
+npm run build
 ```
 
 ## License

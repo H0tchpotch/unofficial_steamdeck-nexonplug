@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,6 +85,19 @@ class StatusTests(unittest.TestCase):
             )
             self.assertEqual(len(read_log_tail(0, home).splitlines()), 1)
             self.assertEqual(len(read_log_tail(999, home).splitlines()), 200)
+
+    def test_log_tail_ignores_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            log_dir = home / ".local/share/nexonplug-decky/logs"
+            log_dir.mkdir(parents=True)
+            target = home / "outside.txt"
+            target.write_text("secret-outside\n", encoding="utf-8")
+            try:
+                os.symlink(target, log_dir / "evil.log")
+            except OSError:
+                self.skipTest("symlinks are not available")
+            self.assertNotIn("secret-outside", read_log_tail(30, home))
 
 
 if __name__ == "__main__":

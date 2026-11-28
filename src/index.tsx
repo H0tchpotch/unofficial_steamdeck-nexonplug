@@ -100,9 +100,12 @@ function shortcutDetails(appid: number): Promise<any> {
 }
 
 let shortcutPromise: Promise<string> | null = null;
+let shortcutReady = false;
 
-async function ensureShortcut(): Promise<string> {
+async function ensureShortcut(force = false): Promise<string> {
+  if (shortcutReady && !force) return "Steam 바로가기 준비됨";
   if (shortcutPromise) return shortcutPromise;
+  shortcutReady = false;
   shortcutPromise = (async () => {
     const prepared = await prepareLaunch();
     if (!prepared.ok || !prepared.path || !prepared.target) {
@@ -165,6 +168,7 @@ async function ensureShortcut(): Promise<string> {
     } catch {
       // The shortcut still works for this session; retry on next load.
     }
+    shortcutReady = true;
     return `Steam 라이브러리에 등록됨 (appid ${appid})`;
   })().finally(() => {
     shortcutPromise = null;
@@ -224,7 +228,7 @@ function Content() {
     setShortcutBusy(true);
     setShortcutResult("");
     try {
-      setShortcutResult(await ensureShortcut());
+      setShortcutResult(await ensureShortcut(true));
     } catch (err) {
       setShortcutResult(err instanceof Error ? err.message : String(err));
     } finally {
@@ -344,6 +348,12 @@ function Content() {
             <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>{cleanupMessage}</div>
           </PanelSectionRow>
         )}
+        <PanelSectionRow>
+          <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
+            보안 주의: ngm:// 스킴은 같은 사용자 계정의 다른 앱이 가로챌 수 있다. 의심스러운
+            앱이 설치돼 있으면 자동 콜백을 쓰지 말고 넥슨 ID 로그인을 써라.
+          </div>
+        </PanelSectionRow>
         <PanelSectionRow>
           <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
             외부 로그인 사이트가 안 열리거나 오류가 나면: 브라우저를 닫고 이 버튼을 누른 뒤

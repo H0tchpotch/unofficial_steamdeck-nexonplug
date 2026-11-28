@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -159,15 +160,25 @@ def read_log_tail(lines: int = 30, home: Path | None = None) -> str:
     log_dir = home / DATA_REL / "logs"
     if not log_dir.is_dir():
         return "로그 파일이 없습니다."
-    files = sorted(
-        (path for path in log_dir.glob("*.log") if path.is_file()),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
+    root = log_dir.resolve()
+    files: list[Path] = []
+    for path in log_dir.glob("*.log"):
+        if path.is_symlink():
+            continue
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(root)
+        except (OSError, ValueError):
+            continue
+        if resolved.is_file():
+            files.append(resolved)
+    files.sort(key=lambda path: path.stat().st_mtime, reverse=True)
     if not files:
         return "로그 파일이 없습니다."
     lines = max(1, min(int(lines), 200))
-    with files[0].open("rb") as handle:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(files[0], flags)
+    with os.fdopen(descriptor, "rb") as handle:
         handle.seek(0, 2)
         size = handle.tell()
         handle.seek(max(0, size - 262144))

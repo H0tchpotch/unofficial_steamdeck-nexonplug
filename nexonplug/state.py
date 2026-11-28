@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +29,21 @@ def read_state(home: Path | None = None) -> dict[str, Any]:
 def write_state(state: dict[str, Any], home: Path | None = None) -> None:
     path = _state_path(home or user_home())
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-    temporary.replace(path)
+    try:
+        path.parent.chmod(0o700)
+    except OSError:
+        pass
+    descriptor, temporary = tempfile.mkstemp(prefix=".state-", dir=str(path.parent))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(state, handle, ensure_ascii=False)
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
 
 
 def get_shortcut_appid(home: Path | None = None) -> int | None:

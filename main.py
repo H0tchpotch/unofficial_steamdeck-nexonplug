@@ -36,12 +36,27 @@ def _callback_env(prefix: Path, steam: Path) -> dict[str, str]:
     env["STEAM_COMPAT_DATA_PATH"] = str(prefix)
     env["WINEDEBUG"] = "-all"
     env["PROTON_LOG"] = "0"
+    env["PATH"] = "/usr/bin:/bin"
+    for name in (
+        "BASH_ENV",
+        "ENV",
+        "SHELLOPTS",
+        "CDPATH",
+        "GLOBIGNORE",
+        "LD_PRELOAD",
+        "LD_AUDIT",
+        "LD_DEBUG",
+        "PYTHONSTARTUP",
+        "PYTHONINSPECT",
+        "PYTHONHOME",
+        "PYTHONPATH",
+        "GIT_SSH_COMMAND",
+    ):
+        env.pop(name, None)
     if "LD_LIBRARY_PATH_ORIG" in env:
         env["LD_LIBRARY_PATH"] = env.pop("LD_LIBRARY_PATH_ORIG")
     else:
         env.pop("LD_LIBRARY_PATH", None)
-    env.pop("PYTHONHOME", None)
-    env.pop("PYTHONPATH", None)
     return env
 
 

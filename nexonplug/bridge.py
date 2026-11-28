@@ -7,8 +7,10 @@ the official NGM/NexonPlug. No token is stored or logged.
 
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -50,8 +52,10 @@ def build_handler_script(
     desktops = " ".join(shlex.quote(str(apps_dir / name)) for name in DESKTOP_FILES.values())
     return "\n".join(
         [
-            "#!/usr/bin/env bash",
+            "#!/bin/bash",
             "set -euo pipefail",
+            "umask 077",
+            "export PATH=/usr/bin:/bin",
             'url="${1:-}"',
             'case "$url" in',
             "  [Nn][Gg][Mm]:*|[Nn][Ee][Xx][Oo][Nn][Pp][Ll][Uu][Gg]:*) ;;",
@@ -102,11 +106,50 @@ def _desktop_entry(name: str, handler: Path, scheme: str) -> str:
     )
 
 
+def _sanitized_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["PATH"] = "/usr/bin:/bin"
+    for name in (
+        "BASH_ENV",
+        "ENV",
+        "SHELLOPTS",
+        "CDPATH",
+        "GLOBIGNORE",
+        "LD_PRELOAD",
+        "LD_AUDIT",
+        "LD_DEBUG",
+        "PYTHONSTARTUP",
+        "PYTHONINSPECT",
+        "PYTHONHOME",
+        "PYTHONPATH",
+        "GIT_SSH_COMMAND",
+    ):
+        env.pop(name, None)
+    return env
+
+
+def _atomic_write(path: Path, content: str, mode: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".tmp-", dir=str(path.parent))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
 def _set_default(apps_dir: Path, filename: str, scheme: str) -> bool:
+    xdg_mime = "/usr/bin/xdg-mime" if Path("/usr/bin/xdg-mime").is_file() else "xdg-mime"
     try:
         subprocess.run(
-            ["xdg-mime", "default", filename, f"x-scheme-handler/{scheme}"],
+            [xdg_mime, "default", filename, f"x-scheme-handler/{scheme}"],
             cwd=str(apps_dir),
+            env=_sanitized_env(),
             timeout=15,
             capture_output=True,
             text=True,
@@ -116,7 +159,8 @@ def _set_default(apps_dir: Path, filename: str, scheme: str) -> bool:
         return False
     try:
         result = subprocess.run(
-            ["xdg-mime", "query", "default", f"x-scheme-handler/{scheme}"],
+            [xdg_mime, "query", "default", f"x-scheme-handler/{scheme}"],
+            env=_sanitized_env(),
             timeout=15,
             capture_output=True,
             text=True,
@@ -148,18 +192,23 @@ def begin_callback(home: Path | None = None) -> dict[str, Any]:
     apps_dir = home / APPLICATIONS_REL
     data_dir.mkdir(parents=True, exist_ok=True)
     apps_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        data_dir.chmod(0o700)
+    except OSError:
+        pass
 
     handler = data_dir / HANDLER_NAME
-    handler.write_text(
+    _atomic_write(
+        handler,
         build_handler_script(home, prefix, steam, proton[1], runtime[1]),
-        encoding="utf-8",
+        0o700,
     )
-    handler.chmod(0o755)
 
     for scheme, filename in DESKTOP_FILES.items():
-        (apps_dir / filename).write_text(
+        _atomic_write(
+            apps_dir / filename,
             _desktop_entry(f"Nexon Plug ({scheme})", handler, scheme),
-            encoding="utf-8",
+            0o644,
         )
         if not _set_default(apps_dir, filename, scheme):
             for cleanup in DESKTOP_FILES.values():
@@ -170,7 +219,7 @@ def begin_callback(home: Path | None = None) -> dict[str, Any]:
             }
 
     marker = data_dir / MARKER_NAME
-    marker.write_text(str(int(time.time())), encoding="utf-8")
+    _atomic_write(marker, str(int(time.time())), 0o600)
     return {
         "ok": True,
         "expires_at": int(time.time()) + TTL_SECONDS,
