@@ -43,7 +43,7 @@ The ZIP is written to `release/NexonPlug.zip`.
 3. Install `NexonPlug.zip` from the developer ZIP installer.
 4. Open the plugin from the Quick Access Menu.
 
-## P1 diagnostics
+## P1 diagnostics and manual callback
 
 The plugin reads:
 
@@ -53,7 +53,9 @@ The plugin reads:
 - Optional host URL handlers.
 - Recent log lines with callback URLs and tokens redacted.
 
-It does not write to the prefix or launch the client in P1.
+The "로그인 콜백" field accepts the `ngm://` URL from the host browser. It validates the scheme and passes the URL to the official NGM/NexonPlug once. The URL is not stored or logged. No client file is modified.
+
+It does not install the launcher, automate login, or bypass the 24-hour restriction.
 
 ## P0 login spike
 

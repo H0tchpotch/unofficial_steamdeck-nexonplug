@@ -1,3 +1,6 @@
+import asyncio
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -7,8 +10,84 @@ if str(PLUGIN_DIR) not in sys.path:
 
 import decky  # noqa: E402
 
-from nexonplug.status import collect_status, read_log_tail  # noqa: E402
+from nexonplug.callback import host_target, windows_target  # noqa: E402
+from nexonplug.status import (  # noqa: E402
+    collect_status,
+    find_prefix,
+    find_proton,
+    find_runtime,
+    find_steam_root,
+    read_log_tail,
+    user_home,
+)
 from nexonplug.validation import redact_url, validate_callback_url  # noqa: E402
+
+
+def _callback_env(prefix: Path, steam: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    env["STEAM_COMPAT_CLIENT_INSTALL_PATH"] = str(steam)
+    env["STEAM_COMPAT_DATA_PATH"] = str(prefix)
+    if "LD_LIBRARY_PATH_ORIG" in env:
+        env["LD_LIBRARY_PATH"] = env.pop("LD_LIBRARY_PATH_ORIG")
+    else:
+        env.pop("LD_LIBRARY_PATH", None)
+    env.pop("PYTHONHOME", None)
+    env.pop("PYTHONPATH", None)
+    return env
+
+
+def _deliver_callback(url: str) -> dict:
+    ok, error = validate_callback_url(url)
+    if not ok:
+        return {"ok": False, "error": error}
+
+    scheme = url.split(":", 1)[0].lower()
+    home = user_home()
+    prefix = find_prefix(home)
+    if not prefix:
+        return {"ok": False, "error": "Nexon Plug prefix not found."}
+
+    steam = find_steam_root(home)
+    proton = find_proton(steam)
+    runtime = find_runtime(steam, proton)
+    if not steam or not proton or not runtime:
+        return {"ok": False, "error": "Proton or Steam Linux Runtime not found."}
+
+    target = host_target(prefix, scheme)
+    if not target or not target.is_file():
+        return {"ok": False, "error": "The official callback target was not found."}
+
+    windows_path = windows_target(scheme)
+    if not windows_path:
+        return {"ok": False, "error": "Unsupported URL scheme."}
+
+    args = [
+        str(runtime[1]),
+        "--verb=waitforexitandrun",
+        "--",
+        str(proton[1] / "proton"),
+        "waitforexitandrun",
+        windows_path,
+        url,
+    ]
+    try:
+        result = subprocess.run(
+            args,
+            env=_callback_env(prefix, steam),
+            cwd=str(prefix),
+            timeout=45,
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "Callback delivery timed out."}
+    except OSError as error:
+        return {"ok": False, "error": f"Callback delivery failed: {error.__class__.__name__}"}
+
+    if result.returncode != 0:
+        return {"ok": False, "error": f"Callback delivery failed (exit {result.returncode})."}
+    return {"ok": True, "redacted": redact_url(url)}
 
 
 class Plugin:
@@ -36,3 +115,12 @@ class Plugin:
             "error": error,
             "redacted": redact_url(url) if ok else "invalid",
         }
+
+    async def submit_callback(self, url: str):
+        """Pass a validated official callback URL to the official launcher."""
+        result = await asyncio.to_thread(_deliver_callback, url)
+        if result.get("ok"):
+            decky.logger.info("callback delivered: %s", result.get("redacted"))
+        else:
+            decky.logger.warning("callback failed: %s", result.get("error"))
+        return result

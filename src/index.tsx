@@ -1,5 +1,5 @@
 import { callable, definePlugin } from "@decky/api";
-import { ButtonItem, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
+import { ButtonItem, PanelSection, PanelSectionRow, TextField, staticClasses } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { FaPlug } from "react-icons/fa";
 
@@ -24,8 +24,15 @@ type Status = {
   logs_dir: string;
 };
 
+type CallbackResult = {
+  ok: boolean;
+  error?: string;
+  redacted?: string;
+};
+
 const getStatus = callable<[], Status>("get_status");
 const getLogTail = callable<[number], string>("get_log_tail");
+const submitCallback = callable<[string], CallbackResult>("submit_callback");
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
@@ -43,6 +50,9 @@ function Content() {
   const [log, setLog] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [callbackUrl, setCallbackUrl] = useState("");
+  const [callbackBusy, setCallbackBusy] = useState(false);
+  const [callbackResult, setCallbackResult] = useState<CallbackResult | null>(null);
 
   async function refresh() {
     if (busy) return;
@@ -67,6 +77,25 @@ function Content() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function deliverCallback() {
+    const value = callbackUrl.trim();
+    if (!value || callbackBusy) return;
+    setCallbackBusy(true);
+    setCallbackResult(null);
+    try {
+      const result = await submitCallback(value);
+      setCallbackResult(result);
+      if (result.ok) setCallbackUrl("");
+    } catch (err) {
+      setCallbackResult({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setCallbackBusy(false);
     }
   }
 
@@ -116,6 +145,44 @@ function Content() {
           <ButtonItem layout="below" onClick={() => void refresh()}>
             상태 새로고침
           </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="로그인 콜백">
+        <PanelSectionRow>
+          <TextField
+            label="ngm:// URL"
+            description="브라우저에서 복사한 최종 URL. 저장하거나 로그에 남기지 않습니다. 넥슨플러그가 실행 중일 때만 전달하세요."
+            value={callbackUrl}
+            onChange={(event) => setCallbackUrl(event.target.value)}
+            bIsPassword
+            bShowClearAction
+            disabled={callbackBusy}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={callbackBusy || !callbackUrl.trim()}
+            onClick={() => void deliverCallback()}
+          >
+            {callbackBusy ? "전달 중…" : "콜백 전달"}
+          </ButtonItem>
+        </PanelSectionRow>
+        {callbackResult && (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>
+              {callbackResult.ok
+                ? `전달됨: ${callbackResult.redacted ?? ""}`
+                : `실패: ${callbackResult.error ?? "알 수 없는 오류"}`}
+            </div>
+          </PanelSectionRow>
+        )}
+        <PanelSectionRow>
+          <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
+            "24시간 이용 제한" 또는 20069가 뜨면 재시도하지 마세요. 넥슨 ID 로그인 또는
+            24시간 대기가 안전합니다.
+          </div>
         </PanelSectionRow>
       </PanelSection>
 
