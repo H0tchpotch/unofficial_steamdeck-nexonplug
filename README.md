@@ -54,7 +54,7 @@ The plugin reads:
 - Optional host URL handlers.
 - Recent log lines with callback URLs and tokens redacted.
 
-When the plugin frontend loads, it creates or reuses the Steam non-Steam shortcut automatically. It stores the managed appid, reuses it on later loads, and removes duplicate `NexonPlug` tiles. The shortcut uses `launch.sh` as a `%command%` wrapper so Steam keeps its Proton/runtime and the dedicated prefix, and applies a `1600x1000` resolution override so the launcher window fits the Deck screen. If automatic creation fails, the "바로가기 정리/다시 만들기" button retries.
+When the plugin frontend loads, it creates or reuses the Steam non-Steam shortcut automatically. It stores the managed appid, reuses it on later loads, and removes duplicate `NexonPlug` tiles, keeping only the managed one. If a duplicate survives a cold Steam store, the plugin re-checks once after the store loads, or you can press "바로가기 정리/다시 만들기". The shortcut uses `launch.sh` as a `%command%` wrapper so Steam keeps its Proton/runtime and the dedicated prefix, and applies a `1600x1000` resolution override so the launcher window fits the Deck screen.
 
 The launch wrapper enables a temporary `ngm://`/`nexonplug://` host bridge when Nexon Plug starts and removes it when the launcher exits. The browser returns to the official launcher automatically, so no text input is needed. The bridge validates the scheme, passes the URL to the official NGM/NexonPlug once, cleans up on success or failure, and expires after 10 minutes if nothing arrives. No token is stored or logged. No client file is modified.
 

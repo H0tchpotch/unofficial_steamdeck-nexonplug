@@ -50,32 +50,75 @@ const getStatus = callable<[], Status>("get_status");
 const getLogTail = callable<[number], string>("get_log_tail");
 const prepareLaunch = callable<[], PreparedLaunch>("prepare_launch_script");
 const getShortcutState = callable<[], ShortcutState>("get_shortcut_state");
+const saveShortcutAppid = callable<[number], boolean>("set_shortcut_appid");
 const saveShortcutState = callable<[number, string], boolean>("set_shortcut_state");
 const endCallback = callable<[], CleanupResult>("end_callback");
 
 const SHORTCUT_APP_TYPE = 1073741824;
 
-function findShortcuts(name: string, target?: string, launchPath?: string): number[] {
+function findShortcuts(target?: string, launchPath?: string): number[] {
   const w = window as any;
   const found: number[] = [];
+  const namePattern = /^nexon\s*plug(?:\s+for\s+deck)?$/i;
   for (const app of w.appStore?.allApps ?? []) {
     if (app.app_type !== SHORTCUT_APP_TYPE) continue;
-    if (target) {
-      try {
-        const details = w.appDetailsStore?.GetAppDetails(app.appid);
-        const exe = (details?.strShortcutExe ?? "").replace(/^"|"$/g, "");
-        const launch = details?.strShortcutLaunchOptions ?? "";
-        if (exe === target || (launchPath && launch.includes(launchPath))) {
-          found.push(app.appid);
-        }
-      } catch {
-        // appDetailsStore may not be ready yet
-      }
-      continue;
+    try {
+      const details = w.appDetailsStore?.GetAppDetails(app.appid);
+      const exe = (details?.strShortcutExe ?? "").replace(/^"|"$/g, "");
+      const launch = details?.strShortcutLaunchOptions ?? "";
+      const exactMatch =
+        Boolean(target && exe === target) ||
+        Boolean(launchPath && launch.includes(launchPath));
+      const evidence = `${exe}\n${launch}`.toLowerCase();
+      const oldPluginMatch =
+        namePattern.test(app.display_name ?? "") &&
+        (evidence.includes("nexonplug") ||
+          evidence.includes("nexon plug") ||
+          evidence.includes("nexonplug-decky"));
+      if (exactMatch || oldPluginMatch) found.push(app.appid);
+    } catch {
+      // appDetailsStore may not be ready yet
     }
-    if (app.display_name === name) found.push(app.appid);
   }
   return found;
+}
+
+function storeLoaded(): boolean {
+  const apps = (window as any).appStore?.allApps;
+  return Array.isArray(apps) && apps.length > 0;
+}
+
+function hasOverview(appid: number): boolean {
+  const w = window as any;
+  if (w.appStore?.GetAppOverviewByAppID?.(appid)) return true;
+  return (w.appStore?.allApps ?? []).some((app: any) => app.appid === appid);
+}
+
+async function waitForStore(maxAttempts = 20): Promise<void> {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (storeLoaded()) return;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+}
+
+async function removeDuplicateShortcuts(
+  target: string,
+  launchPath: string,
+  keepAppid: number,
+): Promise<number> {
+  const apps = (window as any).SteamClient?.Apps;
+  if (!apps) return 0;
+  let removed = 0;
+  for (const duplicate of findShortcuts(target, launchPath)) {
+    if (duplicate === keepAppid) continue;
+    try {
+      await apps.RemoveShortcut(duplicate);
+      removed += 1;
+    } catch {
+      // Retry on the next plugin load.
+    }
+  }
+  return removed;
 }
 
 async function waitForApp(appid: number): Promise<void> {
@@ -108,6 +151,7 @@ function shortcutDetails(appid: number): Promise<any> {
 
 let shortcutPromise: Promise<string> | null = null;
 let shortcutReady = false;
+let cleanupRetryScheduled = false;
 
 async function ensureShortcut(force = false): Promise<string> {
   if (shortcutReady && !force) return "Steam 바로가기 준비됨";
@@ -131,24 +175,41 @@ async function ensureShortcut(force = false): Promise<string> {
       configHash: null,
     }));
 
-    // Fast path: the shortcut and the generated launch setup are unchanged.
+    // Fast path: the generated launch setup is unchanged. Do not require
+    // appStore to be populated yet; that race created duplicate tiles.
+    const savedTileExists = !storeLoaded() || hasOverview(saved.appid ?? 0);
     if (
       !force &&
       saved.appid &&
       saved.configHash === prepared.configHash &&
-      w.appStore?.GetAppOverviewByAppID?.(saved.appid)
+      savedTileExists
     ) {
+      if (storeLoaded()) {
+        await removeDuplicateShortcuts(prepared.target, prepared.path, saved.appid);
+      } else if (!cleanupRetryScheduled) {
+        // Steam store was cold. Re-check once after it populates and remove
+        // old tiles without creating a new shortcut.
+        cleanupRetryScheduled = true;
+        window.setTimeout(() => {
+          cleanupRetryScheduled = false;
+          void ensureShortcut(true).catch(() => undefined);
+        }, 5000);
+      }
       shortcutReady = true;
       return "Steam 바로가기 준비됨";
     }
 
-    let appid = saved.appid;
-    if (appid && w.appStore && !w.appStore.GetAppOverviewByAppID?.(appid)) {
-      appid = null;
+    if (!saved.appid) {
+      await waitForStore();
     }
 
-    const matches = findShortcuts("NexonPlug", prepared.target, prepared.path);
-    if (appid && !matches.includes(appid)) matches.push(appid);
+    const matches = findShortcuts(prepared.target, prepared.path);
+    let appid = saved.appid;
+
+    // Only discard the saved appid when Steam has loaded and the tile is gone.
+    if (appid && storeLoaded() && !hasOverview(appid) && !matches.includes(appid)) {
+      appid = null;
+    }
     if (!appid && matches.length > 0) appid = matches[0];
 
     if (!appid) {
@@ -162,17 +223,13 @@ async function ensureShortcut(force = false): Promise<string> {
         throw new Error("Steam이 바로가기를 만들지 못했습니다.");
       }
       appid = created;
+      await saveShortcutAppid(created).catch(() => undefined);
       await waitForApp(created);
+    } else if (saved.appid !== appid) {
+      await saveShortcutAppid(appid).catch(() => undefined);
     }
 
-    for (const duplicate of matches) {
-      if (duplicate === appid) continue;
-      try {
-        await apps.RemoveShortcut(duplicate);
-      } catch {
-        // Ignore a stale duplicate; the managed appid stays valid.
-      }
-    }
+    const removed = await removeDuplicateShortcuts(prepared.target, prepared.path, appid);
 
     await apps.SetShortcutName(appid, "NexonPlug");
     await apps.SetShortcutExe(appid, prepared.target);
@@ -198,7 +255,8 @@ async function ensureShortcut(force = false): Promise<string> {
       // The shortcut still works for this session; retry on next load.
     }
     shortcutReady = true;
-    return `Steam 라이브러리에 등록됨 (appid ${appid})`;
+    const suffix = removed > 0 ? `, 중복 ${removed}개 제거` : "";
+    return `Steam 라이브러리에 등록됨 (appid ${appid}${suffix})`;
   })().finally(() => {
     shortcutPromise = null;
   });
