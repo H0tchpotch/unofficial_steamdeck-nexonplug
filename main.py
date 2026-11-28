@@ -34,6 +34,8 @@ def _callback_env(prefix: Path, steam: Path) -> dict[str, str]:
     env = os.environ.copy()
     env["STEAM_COMPAT_CLIENT_INSTALL_PATH"] = str(steam)
     env["STEAM_COMPAT_DATA_PATH"] = str(prefix)
+    env["WINEDEBUG"] = "-all"
+    env["PROTON_LOG"] = "0"
     if "LD_LIBRARY_PATH_ORIG" in env:
         env["LD_LIBRARY_PATH"] = env.pop("LD_LIBRARY_PATH_ORIG")
     else:

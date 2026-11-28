@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nexonplug.status import collect_status, read_log_tail
+from nexonplug.status import collect_status, find_runtime, read_log_tail
 
 
 class StatusTests(unittest.TestCase):
@@ -40,6 +40,50 @@ class StatusTests(unittest.TestCase):
             self.assertIn("start", text)
             self.assertNotIn("secret-value", text)
             self.assertIn("[redacted callback]", text)
+
+    def test_runtime_selection_boundaries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            common = home / "steamapps/common"
+            for name, runtime in (
+                ("Proton 10.0", "SteamLinuxRuntime_sniper"),
+                ("Proton 11.0", "SteamLinuxRuntime_4"),
+            ):
+                proton = common / name
+                proton.mkdir(parents=True)
+                (proton / "proton").write_text("#!/bin/sh\n")
+                entry = common / runtime / "_v2-entry-point"
+                entry.parent.mkdir(parents=True)
+                entry.write_text("#!/bin/sh\n")
+                found = find_runtime(home, (name, proton))
+                self.assertEqual(found[0], runtime)
+
+    def test_experimental_runtime_uses_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            proton = home / "steamapps/common/Proton - Experimental"
+            proton.mkdir(parents=True)
+            (proton / "proton").write_text("#!/bin/sh\n")
+            (proton / "toolmanifest.vdf").write_text(
+                '"require_tool_appid" "4183110"\n', encoding="utf-8"
+            )
+            entry = home / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
+            entry.parent.mkdir(parents=True)
+            entry.write_text("#!/bin/sh\n")
+            found = find_runtime(home, ("Proton - Experimental", proton))
+            self.assertEqual(found[0], "SteamLinuxRuntime_4")
+
+    def test_log_tail_line_clamp(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            log_dir = home / ".local/share/nexonplug-decky/logs"
+            log_dir.mkdir(parents=True)
+            (log_dir / "launch.log").write_text(
+                "\n".join(f"line-{index}" for index in range(300)) + "\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(len(read_log_tail(0, home).splitlines()), 1)
+            self.assertEqual(len(read_log_tail(999, home).splitlines()), 200)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 import { callable, definePlugin } from "@decky/api";
-import { ButtonItem, PanelSection, PanelSectionRow, TextField, staticClasses } from "@decky/ui";
+import { ButtonItem, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { FaPlug } from "react-icons/fa";
 
@@ -24,12 +24,6 @@ type Status = {
   logs_dir: string;
 };
 
-type CallbackResult = {
-  ok: boolean;
-  error?: string;
-  redacted?: string;
-};
-
 type PreparedLaunch = {
   ok: boolean;
   path?: string;
@@ -41,27 +35,17 @@ type PreparedLaunch = {
   error?: string;
 };
 
-type BridgeResult = {
+type CleanupResult = {
   ok: boolean;
   error?: string;
-  expires_at?: number;
-  handler?: string;
-};
-
-type BridgeStatus = {
-  active: boolean;
-  expires_at: number | null;
 };
 
 const getStatus = callable<[], Status>("get_status");
 const getLogTail = callable<[number], string>("get_log_tail");
-const submitCallback = callable<[string], CallbackResult>("submit_callback");
 const prepareLaunch = callable<[], PreparedLaunch>("prepare_launch_script");
 const getSavedShortcutAppid = callable<[], number | null>("get_shortcut_appid");
 const saveShortcutAppid = callable<[number], boolean>("set_shortcut_appid");
-const beginCallback = callable<[], BridgeResult>("begin_callback");
-const endCallback = callable<[], BridgeResult>("end_callback");
-const getCallbackStatus = callable<[], BridgeStatus>("callback_status");
+const endCallback = callable<[], CleanupResult>("end_callback");
 
 const SHORTCUT_APP_TYPE = 1073741824;
 
@@ -204,14 +188,10 @@ function Content() {
   const [log, setLog] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [callbackUrl, setCallbackUrl] = useState("");
-  const [callbackBusy, setCallbackBusy] = useState(false);
-  const [callbackResult, setCallbackResult] = useState<CallbackResult | null>(null);
   const [shortcutBusy, setShortcutBusy] = useState(false);
   const [shortcutResult, setShortcutResult] = useState("");
-  const [bridge, setBridge] = useState<BridgeStatus | null>(null);
-  const [bridgeBusy, setBridgeBusy] = useState(false);
-  const [bridgeMessage, setBridgeMessage] = useState("");
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupMessage, setCleanupMessage] = useState("");
 
   async function refresh() {
     if (busy) return;
@@ -239,64 +219,6 @@ function Content() {
     }
   }
 
-  async function refreshBridge() {
-    try {
-      setBridge(await getCallbackStatus());
-    } catch {
-      setBridge(null);
-    }
-  }
-
-  async function enableBridge() {
-    if (bridgeBusy) return;
-    setBridgeBusy(true);
-    setBridgeMessage("");
-    try {
-      const result = await beginCallback();
-      if (!result.ok) throw new Error(result.error ?? "자동 콜백을 켜지 못했습니다.");
-      setBridge({ active: true, expires_at: result.expires_at ?? null });
-      setBridgeMessage("자동 콜백이 켜졌습니다. 넥슨플러그에서 로그인하세요.");
-    } catch (err) {
-      setBridgeMessage(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBridgeBusy(false);
-    }
-  }
-
-  async function disableBridge() {
-    if (bridgeBusy) return;
-    setBridgeBusy(true);
-    setBridgeMessage("");
-    try {
-      await endCallback();
-      setBridge({ active: false, expires_at: null });
-      setBridgeMessage("자동 콜백을 껐습니다.");
-    } catch (err) {
-      setBridgeMessage(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBridgeBusy(false);
-    }
-  }
-
-  async function deliverCallback() {
-    const value = callbackUrl.trim();
-    if (!value || callbackBusy) return;
-    setCallbackBusy(true);
-    setCallbackResult(null);
-    try {
-      const result = await submitCallback(value);
-      setCallbackResult(result);
-      if (result.ok) setCallbackUrl("");
-    } catch (err) {
-      setCallbackResult({
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setCallbackBusy(false);
-    }
-  }
-
   async function createShortcut() {
     if (shortcutBusy) return;
     setShortcutBusy(true);
@@ -310,12 +232,27 @@ function Content() {
     }
   }
 
+  async function cancelLoginBridge() {
+    if (cleanupBusy) return;
+    setCleanupBusy(true);
+    setCleanupMessage("");
+    try {
+      const result = await endCallback();
+      setCleanupMessage(
+        result.ok
+          ? "콜백 브리지를 정리했습니다. 넥슨플러그를 종료 후 다시 실행하면 다시 켜집니다."
+          : result.error ?? "정리에 실패했습니다.",
+      );
+    } catch (err) {
+      setCleanupMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCleanupBusy(false);
+    }
+  }
+
   useEffect(() => {
     void refresh();
-    void refreshBridge();
     void ensureShortcut().catch(() => undefined);
-    const timer = setInterval(() => void refreshBridge(), 10000);
-    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -329,7 +266,7 @@ function Content() {
   const handlers = status
     ? status.host_handlers.length > 0
       ? `${status.host_handlers.length}개`
-      : "없음 (기본 수동 콜백)"
+      : "없음 (런처 실행 중 자동)"
     : "확인 중";
 
   return (
@@ -385,84 +322,33 @@ function Content() {
         </PanelSectionRow>
       </PanelSection>
 
-      <PanelSection title="자동 로그인 콜백">
+      <PanelSection title="로그인 콜백">
         <PanelSectionRow>
           <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>
-            브라우저가 <code>ngm://</code>로 돌아오면 자동으로 공식 런처에 전달합니다.
-            로그인 동안만 10분간 활성화됩니다.
+            넥슨플러그를 실행하면 로그인 콜백이 자동으로 켜지고, 종료하면 꺼집니다. 버튼을
+            누르거나 URL을 입력할 필요가 없습니다. 핸들러는 실행 중에만 등록되고 URL/토큰은
+            저장하거나 로그에 남기지 않습니다.
           </div>
         </PanelSectionRow>
         <PanelSectionRow>
-          <StatusRow
-            label="상태"
-            value={bridge?.active ? "활성 (10분 제한)" : "꺼짐"}
-          />
-        </PanelSectionRow>
-        <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={bridgeBusy || Boolean(bridge?.active)}
-            onClick={() => void enableBridge()}
+            disabled={cleanupBusy}
+            onClick={() => void cancelLoginBridge()}
           >
-            {bridgeBusy ? "처리 중…" : "자동 콜백 켜기"}
+            {cleanupBusy ? "정리 중…" : "로그인 취소/브리지 정리"}
           </ButtonItem>
         </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            disabled={bridgeBusy || !bridge?.active}
-            onClick={() => void disableBridge()}
-          >
-            자동 콜백 끄기
-          </ButtonItem>
-        </PanelSectionRow>
-        {bridgeMessage && (
+        {cleanupMessage && (
           <PanelSectionRow>
-            <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>{bridgeMessage}</div>
+            <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>{cleanupMessage}</div>
           </PanelSectionRow>
         )}
         <PanelSectionRow>
           <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
-            핸들러는 로그인 동안만 등록되고 만료 후 동작하지 않습니다. URL/토큰은 저장하거나
-            로그에 남기지 않습니다.
-          </div>
-        </PanelSectionRow>
-      </PanelSection>
-
-      <PanelSection title="수동 로그인 콜백 (fallback)">
-        <PanelSectionRow>
-          <TextField
-            label="ngm:// URL"
-            description="브라우저에서 복사한 최종 URL. 저장하거나 로그에 남기지 않습니다. 넥슨플러그가 실행 중일 때만 전달하세요."
-            value={callbackUrl}
-            onChange={(event) => setCallbackUrl(event.target.value)}
-            bIsPassword
-            bShowClearAction
-            disabled={callbackBusy}
-          />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            disabled={callbackBusy || !callbackUrl.trim()}
-            onClick={() => void deliverCallback()}
-          >
-            {callbackBusy ? "전달 중…" : "콜백 전달"}
-          </ButtonItem>
-        </PanelSectionRow>
-        {callbackResult && (
-          <PanelSectionRow>
-            <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>
-              {callbackResult.ok
-                ? `전달됨: ${callbackResult.redacted ?? ""}`
-                : `실패: ${callbackResult.error ?? "알 수 없는 오류"}`}
-            </div>
-          </PanelSectionRow>
-        )}
-        <PanelSectionRow>
-          <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
-            "24시간 이용 제한" 또는 20069가 뜨면 재시도하지 마세요. 넥슨 ID 로그인 또는
-            24시간 대기가 안전합니다.
+            외부 로그인 사이트가 안 열리거나 오류가 나면: 브라우저를 닫고 이 버튼을 누른 뒤
+            넥슨플러그를 종료했다가 다시 실행해라. "24시간 이용 제한" 또는 20069가 뜨면
+            재시도하지 말고 넥슨 ID 로그인 또는 24시간 대기를 써라.
           </div>
         </PanelSectionRow>
       </PanelSection>

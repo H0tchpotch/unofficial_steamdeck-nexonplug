@@ -65,18 +65,22 @@ def build_handler_script(
             '[ -f "$marker" ] || exit 1',
             "now=$(date +%s)",
             'mtime=$(stat -c %Y "$marker" 2>/dev/null || echo 0)',
-            f"[ $((now - mtime)) -le {TTL_SECONDS} ] || {{ rm -f {desktops}; exit 1; }}",
+            f"[ $((now - mtime)) -le {TTL_SECONDS} ] || {{ rm -f \"$marker\" {desktops}; exit 1; }}",
             'case "$url" in',
             f"  [Nn][Gg][Mm]:*) target={shlex.quote(WINDOWS_TARGETS['ngm'])} ;;",
             f"  *) target={shlex.quote(WINDOWS_TARGETS['nexonplug'])} ;;",
             "esac",
-            "env "
+            'log="$HOME/.local/share/nexonplug-decky/logs/bridge.log"',
+            'mkdir -p "$(dirname "$log")"',
+            f"cleanup() {{ rm -f \"$marker\" {desktops}; }}",
+            "trap cleanup EXIT",
+            'printf \'%s callback scheme=%s length=%s\\n\' "$(date -Is)" "${url%%:*}" "${#url}" >> "$log" 2>/dev/null || true',
+            "env WINEDEBUG=-all PROTON_LOG=0 "
             f"STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam))} "
             f"STEAM_COMPAT_DATA_PATH={shlex.quote(str(prefix))} "
             f"{shlex.quote(str(runtime_entry))} --verb=waitforexitandrun -- "
             f"{shlex.quote(str(proton_dir / 'proton'))} waitforexitandrun "
             '"$target" "$url"',
-            f"rm -f \"$marker\" {desktops}",
             "",
         ]
     )
@@ -158,6 +162,8 @@ def begin_callback(home: Path | None = None) -> dict[str, Any]:
             encoding="utf-8",
         )
         if not _set_default(apps_dir, filename, scheme):
+            for cleanup in DESKTOP_FILES.values():
+                (apps_dir / cleanup).unlink(missing_ok=True)
             return {
                 "ok": False,
                 "error": "xdg-mime could not register the callback handler. Install xdg-utils.",

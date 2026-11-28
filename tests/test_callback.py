@@ -24,6 +24,20 @@ class CallbackTargetTests(unittest.TestCase):
                 prefix / "pfx/drive_c/Nexon/NexonPlug/NexonPlug.exe",
             )
 
+    def test_host_target_without_pfx_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            prefix = Path(temporary)
+            self.assertEqual(
+                host_target(prefix, "ngm"),
+                prefix / "drive_c/ProgramData/Nexon/NGM/NGM.exe",
+            )
+
+    def test_scheme_is_case_insensitive_and_unknown_is_none(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            prefix = Path(temporary)
+            self.assertIsNotNone(host_target(prefix, "NGM"))
+            self.assertIsNone(host_target(prefix, "https"))
+
 
 if __name__ == "__main__":
     unittest.main()

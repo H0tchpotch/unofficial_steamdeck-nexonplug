@@ -14,6 +14,7 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 Copy-Item (Join-Path $root "plugin.json") $stage
 Copy-Item (Join-Path $root "main.py") $stage
+Copy-Item (Join-Path $root "bridge_cli.py") $stage
 Copy-Item (Join-Path $root "package.json") $stage
 Copy-Item (Join-Path $root "LICENSE") $stage
 Copy-Item (Join-Path $root "README.md") $stage

@@ -1,4 +1,8 @@
-"""Create a Steam-friendly launcher wrapper for the official Nexon Plug."""
+"""Create a Steam-friendly launcher wrapper for the official Nexon Plug.
+
+The wrapper enables the temporary ngm:// bridge only while Nexon Plug is
+running, then removes it on exit. No permanent global URL handler is left.
+"""
 
 from __future__ import annotations
 
@@ -17,27 +21,45 @@ from .status import (
 )
 
 WINDOWS_EXE = r"C:\Nexon\NexonPlug\NexonPlug.exe"
+BRIDGE_CLI = Path(__file__).resolve().parent.parent / "bridge_cli.py"
 
 
-def build_launch_script(prefix: Path, steam: Path, proton_dir: Path, runtime_entry: Path) -> str:
+def build_launch_script(
+    prefix: Path,
+    steam: Path,
+    proton_dir: Path,
+    runtime_entry: Path,
+    bridge_cli: Path = BRIDGE_CLI,
+) -> str:
+    bridge = shlex.quote(str(bridge_cli))
     return "\n".join(
         [
             "#!/usr/bin/env bash",
             "set -euo pipefail",
             f"export STEAM_COMPAT_DATA_PATH={shlex.quote(str(prefix))}",
+            f"export STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam))}",
+            "export WINEDEBUG=-all",
+            "export PROTON_LOG=0",
+            "",
+            "# The callback bridge lives only while this launcher runs.",
+            'bridge_log="$HOME/.local/share/nexonplug-decky/logs/bridge.log"',
+            'mkdir -p "$(dirname "$bridge_log")"',
+            f"bridge_cli={bridge}",
+            'begin_bridge() { python3 "$bridge_cli" begin >> "$bridge_log" 2>&1 || true; }',
+            'end_bridge() { python3 "$bridge_cli" end >> "$bridge_log" 2>&1 || true; }',
+            "begin_bridge",
+            "trap end_bridge EXIT",
             "",
             "# Steam passes its Proton command in \"$@\" when the shortcut uses",
             "# the wrapper in launch options: \"<wrapper>\" %command%",
             "if (( $# )); then",
-            '  exec "$@"',
-            "fi",
-            "",
-            "# Direct terminal fallback.",
-            f"export STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam))}",
-            "exec "
+            '  "$@"',
+            "else",
+            "  "
             f"{shlex.quote(str(runtime_entry))} --verb=waitforexitandrun -- "
             f"{shlex.quote(str(proton_dir / 'proton'))} waitforexitandrun "
             f"{shlex.quote(WINDOWS_EXE)}",
+            "fi",
             "",
         ]
     )
@@ -52,6 +74,8 @@ def prepare_launch_script(home: Path | None = None) -> dict[str, Any]:
     target = host_target(prefix, "nexonplug")
     if not target or not target.is_file():
         return {"ok": False, "error": "NexonPlug.exe not found in the prefix."}
+    if not BRIDGE_CLI.is_file():
+        return {"ok": False, "error": "bridge_cli.py not found in the plugin."}
 
     steam = find_steam_root(home)
     proton = find_proton(steam)
@@ -62,10 +86,9 @@ def prepare_launch_script(home: Path | None = None) -> dict[str, Any]:
     data_dir = home / DATA_REL
     data_dir.mkdir(parents=True, exist_ok=True)
     script = data_dir / "launch.sh"
-    script.write_text(
-        build_launch_script(prefix, steam, proton[1], runtime[1]),
-        encoding="utf-8",
-    )
+    content = build_launch_script(prefix, steam, proton[1], runtime[1], BRIDGE_CLI)
+    if not script.is_file() or script.read_text(encoding="utf-8") != content:
+        script.write_text(content, encoding="utf-8")
     script.chmod(0o755)
     return {
         "ok": True,

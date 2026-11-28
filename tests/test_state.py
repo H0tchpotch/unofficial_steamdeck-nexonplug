@@ -16,8 +16,18 @@ class StateTests(unittest.TestCase):
 
     def test_rejects_invalid_appid(self):
         with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaises(ValueError):
-                set_shortcut_appid(0, Path(temporary))
+            for value in (0, -1, 1.5, "1"):
+                with self.assertRaises(ValueError):
+                    set_shortcut_appid(value, Path(temporary))  # type: ignore[arg-type]
+
+    def test_corrupt_state_is_ignored(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            state = home / ".local/share/nexonplug-decky/state.json"
+            state.parent.mkdir(parents=True)
+            state.write_text("{not-json", encoding="utf-8")
+            self.assertEqual(read_state(home), {})
+            self.assertIsNone(get_shortcut_appid(home))
 
 
 if __name__ == "__main__":

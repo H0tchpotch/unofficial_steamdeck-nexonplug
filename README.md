@@ -55,9 +55,9 @@ The plugin reads:
 
 When the plugin frontend loads, it creates or reuses the Steam non-Steam shortcut automatically. It stores the managed appid, reuses it on later loads, and removes duplicate `NexonPlug` tiles. The shortcut uses `launch.sh` as a `%command%` wrapper so Steam keeps its Proton/runtime and the dedicated prefix, and applies a `1600x1000` resolution override so the launcher window fits the Deck screen. If automatic creation fails, the "바로가기 정리/다시 만들기" button retries.
 
-The "자동 로그인 콜백" button registers a temporary `ngm://`/`nexonplug://` host bridge for 10 minutes. The browser returns to the official launcher automatically, so no text input is needed. The bridge validates the scheme, passes the URL to the official NGM/NexonPlug once, and removes itself after the callback, on unload, or after the 10-minute expiry. No token is stored or logged. No client file is modified.
+The launch wrapper enables a temporary `ngm://`/`nexonplug://` host bridge when Nexon Plug starts and removes it when the launcher exits. The browser returns to the official launcher automatically, so no text input is needed. The bridge validates the scheme, passes the URL to the official NGM/NexonPlug once, cleans up on success or failure, and expires after 10 minutes if nothing arrives. No token is stored or logged. No client file is modified.
 
-A manual `ngm://` URL field remains as a fallback. It validates the scheme and passes the URL to the official launcher once.
+If an external login page fails or the browser is stuck, close the browser and use the "로그인 취소/브리지 정리" button, then restart Nexon Plug. If the 24-hour restriction or 20069 appears, do not retry; use Nexon ID or wait.
 
 It does not install the launcher, automate login, or bypass the 24-hour restriction.
 
