@@ -81,7 +81,9 @@ Default flow is a manual callback: fix the browser association, log in in the ho
 - No credentials or cookies are collected.
 - Callback URLs are validated and never logged.
 - The URL bridge exists only while the launcher runs and removes its `mimeapps.list` entries on exit.
-- State and launcher files use atomic writes; the state file rejects symlinks and oversized JSON.
+- A pre-existing `ngm://`/`nexonplug://` handler is restored after the bridge stops.
+- State and launcher files use atomic writes; the state file rejects symlinks, non-regular files, and oversized JSON.
+- Stale bridge files are removed on plugin load when no active marker exists.
 - No network service, telemetry, background scan, or polling runs.
 - Runtime dependencies: `npm audit --omit=dev` reports 0 vulnerabilities.
 - Build with `npm ci --ignore-scripts` and verify release `SHA256SUMS`.

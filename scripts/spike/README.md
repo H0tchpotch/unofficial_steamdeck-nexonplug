@@ -84,9 +84,11 @@ chmod +x scripts/spike/fix-login.sh
 커스텀 스킴과 호스트 핸들러만 제거한다.
 
 ```bash
-rm -f ~/.local/share/applications/nexonplug-decky-ngm.desktop
-rm -f ~/.local/share/applications/nexonplug-decky-nexonplug.desktop
+rm -f ~/.local/share/applications/nexonplug-spike-ngm.desktop
+rm -f ~/.local/share/applications/nexonplug-spike-nexonplug.desktop
 ```
+
+`~/.config/mimeapps.list`에 `x-scheme-handler/ngm=nexonplug-spike-ngm.desktop;` 같은 줄이 남아 있으면 그 줄도 지운다.
 
 prefix의 `ngm`/`nexonplug` 키는 `reg delete`로 제거할 수 있다. 브라우저 연결 수정은 정상적인 Windows 형식이므로 그대로 두는 편이 좋다.
 

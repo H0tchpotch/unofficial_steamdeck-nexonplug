@@ -9,10 +9,12 @@
 - It executes only the official Nexon Plug/NGM with validated `ngm://` or `nexonplug://` URLs.
 - The temporary URL bridge is enabled only while the Steam launch wrapper runs and is removed on exit.
 - Callback URLs are validated and never logged. The bridge log stores only the scheme and length.
-- The temporary bridge removes its `.desktop` files, handler, marker, and matching `mimeapps.list` defaults on exit.
-- The backend strips process-injection environment variables (`BASH_ENV`, `ENV`, `LD_PRELOAD`, `LD_AUDIT`, `PYTHONPATH`, `PYTHONSTARTUP`, and related) before launching Proton.
-- Files written by the backend use atomic replacement and restrictive permissions. The state file rejects symlinks and oversized JSON.
+- The temporary bridge removes its `.desktop` files, handler, marker, and matching `mimeapps.list` defaults on exit, and restores a pre-existing `ngm://`/`nexonplug://` default if one was present.
+- Stale bridge files are removed on plugin load only when no active marker exists.
+- The generated callback handler strips process-injection environment variables (`BASH_ENV`, `ENV`, `LD_PRELOAD`, `LD_AUDIT`, `LD_LIBRARY_PATH`, `PYTHONPATH`, `PYTHONSTARTUP`, and related) before launching Proton. The launch wrapper sanitizes the Python bridge process but preserves Steam's `LD_PRELOAD` for the Proton command so the Steam overlay keeps working.
+- Files written by the backend use atomic replacement and restrictive permissions. The state file rejects symlinks, non-regular files, and oversized JSON.
 - The shortcut setup is skipped when the saved config hash matches the generated launcher.
+- The Decky backend exposes only status, log tail, launch preparation, shortcut state, and bridge cleanup. The unused manual callback API is removed.
 - No network service, proxy, telemetry, or background scan runs.
 
 ## Residual risks
@@ -40,7 +42,7 @@ These are platform-level risks. The plugin cannot fix them.
 
 - `package-lock.json` is committed.
 - Build with `npm ci --ignore-scripts`.
-- Release ZIPs contain only `plugin.json`, `main.py`, `bridge_cli.py`, `package.json`, `dist/index.js`, `nexonplug/`, `README.md`, and `LICENSE`.
+- Release ZIPs contain only `plugin.json`, `main.py`, `bridge_cli.py`, `package.json`, `dist/index.js`, `nexonplug/`, `README.md`, `SECURITY.md`, and `LICENSE`.
 - Release assets include `SHA256SUMS`.
 - The plugin does not download or execute remote code at runtime.
 

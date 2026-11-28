@@ -108,7 +108,7 @@ find_steam_root() {
 
 find_proton() {
   local common="$1" name dir
-  for name in "Proton 10.0" "Proton 11.0" "Proton - Experimental"; do
+  for name in "Proton 11.0" "Proton 10.0" "Proton - Experimental"; do
     dir="$common/$name"
     if [ -x "$dir/proton" ]; then
       printf '%s\n' "$dir"
@@ -130,10 +130,10 @@ find_runtime() {
   local -a order=()
   case "$(basename "$proton")" in
     *"Proton 11"*)
-      order=("SteamLinuxRuntime_4" "SteamLinuxRuntime_sniper" "SteamLinuxRuntime_soldier")
+      order=("SteamLinuxRuntime_4")
       ;;
     *"Proton 10"*)
-      order=("SteamLinuxRuntime_sniper" "SteamLinuxRuntime_4" "SteamLinuxRuntime_soldier")
+      order=("SteamLinuxRuntime_sniper")
       ;;
     *)
       manifest="$proton/toolmanifest.vdf"
@@ -145,7 +145,9 @@ find_runtime() {
           1391110) order=("SteamLinuxRuntime_soldier") ;;
         esac
       fi
-      order+=("SteamLinuxRuntime_sniper" "SteamLinuxRuntime_4" "SteamLinuxRuntime_soldier")
+      if [ ${#order[@]} -eq 0 ]; then
+        order=("SteamLinuxRuntime_sniper" "SteamLinuxRuntime_4" "SteamLinuxRuntime_soldier")
+      fi
       ;;
   esac
   for name in "${order[@]}"; do
@@ -219,7 +221,8 @@ if [ "$MODE" = "url" ] || [ "$MODE" = "callback" ]; then
   RUNTIME="$(find_runtime "$PROTON" "$STEAM_ROOT/steamapps/common")" || die "Steam Linux Runtime not found"
 
   run_win() {
-    env STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_ROOT" \
+    env -u LD_LIBRARY_PATH -u LD_PRELOAD -u LD_AUDIT -u LD_DEBUG WINEDEBUG=-all PROTON_LOG=0 \
+        STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_ROOT" \
         STEAM_COMPAT_DATA_PATH="$PREFIX" \
         "$RUNTIME" --verb=waitforexitandrun -- "$PROTON/proton" waitforexitandrun "$@"
   }
@@ -317,12 +320,12 @@ if [ "$HOST_HANDLERS" -eq 1 ]; then
   fi
 
   write_desktop() {
-    local scheme="$1" name="$2" file="$APPS/nexonplug-decky-$scheme.desktop"
+    local scheme="$1" name="$2" file="$APPS/nexonplug-spike-$scheme.desktop"
     local contents
     contents="[Desktop Entry]
 Type=Application
 Name=$name
-Exec=\"$SCRIPT_PATH\" url %u
+Exec=/usr/bin/env -u BASH_ENV -u ENV -u LD_PRELOAD -u LD_AUDIT -u LD_DEBUG \"$SCRIPT_PATH\" url %u
 MimeType=x-scheme-handler/$scheme;
 NoDisplay=true
 Terminal=false

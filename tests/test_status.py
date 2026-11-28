@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nexonplug.status import collect_status, find_runtime, read_log_tail
+from nexonplug.status import collect_status, find_proton, find_runtime, read_log_tail
 
 
 class StatusTests(unittest.TestCase):
@@ -42,6 +42,22 @@ class StatusTests(unittest.TestCase):
             self.assertNotIn("secret-value", text)
             self.assertIn("[redacted callback]", text)
 
+    def test_log_tail_redacts_other_secret_params(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            log_dir = home / ".local/share/nexonplug-decky/logs"
+            log_dir.mkdir(parents=True)
+            (log_dir / "launch.log").write_text(
+                "refresh_token=refresh-secret\n"
+                "id_token=id-secret\n"
+                "cookie=cookie-secret\n"
+                "authorization=authorization-secret\n",
+                encoding="utf-8",
+            )
+            text = read_log_tail(30, home)
+            for secret in ("refresh-secret", "id-secret", "cookie-secret", "authorization-secret"):
+                self.assertNotIn(secret, text)
+
     def test_runtime_selection_boundaries(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -58,6 +74,29 @@ class StatusTests(unittest.TestCase):
                 entry.write_text("#!/bin/sh\n")
                 found = find_runtime(home, (name, proton))
                 self.assertEqual(found[0], runtime)
+
+    def test_proton_prefers_11(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            common = home / "steamapps/common"
+            for name in ("Proton 10.0", "Proton 11.0"):
+                proton = common / name
+                proton.mkdir(parents=True)
+                (proton / "proton").write_text("#!/bin/sh\n")
+            found = find_proton(home)
+            self.assertEqual(found[0], "Proton 11.0")
+
+    def test_missing_required_runtime_is_not_substituted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            common = home / "steamapps/common"
+            proton = common / "Proton 11.0"
+            proton.mkdir(parents=True)
+            (proton / "proton").write_text("#!/bin/sh\n")
+            entry = common / "SteamLinuxRuntime_sniper/_v2-entry-point"
+            entry.parent.mkdir(parents=True)
+            entry.write_text("#!/bin/sh\n")
+            self.assertIsNone(find_runtime(home, ("Proton 11.0", proton)))
 
     def test_experimental_runtime_uses_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:

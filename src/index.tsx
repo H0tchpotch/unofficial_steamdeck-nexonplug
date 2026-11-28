@@ -55,24 +55,25 @@ const endCallback = callable<[], CleanupResult>("end_callback");
 
 const SHORTCUT_APP_TYPE = 1073741824;
 
-function findShortcuts(name: string, target?: string): number[] {
+function findShortcuts(name: string, target?: string, launchPath?: string): number[] {
   const w = window as any;
   const found: number[] = [];
   for (const app of w.appStore?.allApps ?? []) {
     if (app.app_type !== SHORTCUT_APP_TYPE) continue;
-    if (app.display_name === name) {
-      found.push(app.appid);
-      continue;
-    }
     if (target) {
       try {
         const details = w.appDetailsStore?.GetAppDetails(app.appid);
         const exe = (details?.strShortcutExe ?? "").replace(/^"|"$/g, "");
-        if (exe === target) found.push(app.appid);
+        const launch = details?.strShortcutLaunchOptions ?? "";
+        if (exe === target || (launchPath && launch.includes(launchPath))) {
+          found.push(app.appid);
+        }
       } catch {
         // appDetailsStore may not be ready yet
       }
+      continue;
     }
+    if (app.display_name === name) found.push(app.appid);
   }
   return found;
 }
@@ -146,7 +147,7 @@ async function ensureShortcut(force = false): Promise<string> {
       appid = null;
     }
 
-    const matches = findShortcuts("NexonPlug", prepared.target);
+    const matches = findShortcuts("NexonPlug", prepared.target, prepared.path);
     if (appid && !matches.includes(appid)) matches.push(appid);
     if (!appid && matches.length > 0) appid = matches[0];
 
@@ -179,11 +180,13 @@ async function ensureShortcut(force = false): Promise<string> {
     await apps.SetShortcutLaunchOptions(appid, `"${prepared.path}" %command%`);
     try {
       const details = await shortcutDetails(appid);
-      const resolution = details?.strResolutionOverride;
-      if (!resolution || resolution === "Default" || resolution === "Native") {
-        await apps.SetAppResolutionOverride(appid, "1600x1000");
-        if (!details?.bOverrideInternalResolution) {
-          await apps.ToggleOverrideResolutionForInternalDisplay(appid);
+      if (details) {
+        const resolution = details.strResolutionOverride;
+        if (!resolution || resolution === "Default" || resolution === "Native") {
+          await apps.SetAppResolutionOverride(appid, "1600x1000");
+          if (!details.bOverrideInternalResolution) {
+            await apps.ToggleOverrideResolutionForInternalDisplay(appid);
+          }
         }
       }
     } catch {

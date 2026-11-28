@@ -26,6 +26,7 @@ class LaunchScriptTests(unittest.TestCase):
         self.assertIn("trap ", script)
         self.assertIn("umask 077", script)
         self.assertIn("export PATH=/usr/bin:/bin", script)
+        self.assertIn("unset BASH_ENV", script)
         self.assertIn("python_bin=/usr/bin/python3", script)
 
     def test_prepare_launch_script(self):

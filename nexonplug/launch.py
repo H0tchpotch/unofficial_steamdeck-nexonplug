@@ -41,19 +41,23 @@ def build_launch_script(
             "set -euo pipefail",
             "umask 077",
             "export PATH=/usr/bin:/bin",
+            "unset BASH_ENV ENV CDPATH GLOBIGNORE PYTHONSTARTUP PYTHONINSPECT PYTHONHOME PYTHONPATH GIT_SSH_COMMAND",
             f"export STEAM_COMPAT_DATA_PATH={shlex.quote(str(prefix))}",
             f"export STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam))}",
             "export WINEDEBUG=-all",
             "export PROTON_LOG=0",
             "",
             "# The callback bridge lives only while this launcher runs.",
-            'bridge_log="$HOME/.local/share/nexonplug-decky/logs/bridge.log"',
-            'mkdir -p "$(dirname "$bridge_log")"',
+            'log_dir="$HOME/.local/share/nexonplug-decky/logs"',
+            '[ -L "$log_dir" ] && rm -f "$log_dir"',
+            'mkdir -p "$log_dir"',
+            'bridge_log="$log_dir/bridge.log"',
+            '[ -L "$bridge_log" ] && rm -f "$bridge_log"',
             "python_bin=/usr/bin/python3",
             '[ -x "$python_bin" ] || python_bin=python3',
             f"bridge_cli={bridge}",
-            'begin_bridge() { "$python_bin" "$bridge_cli" begin >> "$bridge_log" 2>&1 || true; }',
-            'end_bridge() { "$python_bin" "$bridge_cli" end >> "$bridge_log" 2>&1 || true; }',
+            'begin_bridge() { /usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD -u LD_AUDIT -u LD_DEBUG "$python_bin" "$bridge_cli" begin >> "$bridge_log" 2>&1 || true; }',
+            'end_bridge() { /usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD -u LD_AUDIT -u LD_DEBUG "$python_bin" "$bridge_cli" end >> "$bridge_log" 2>&1 || true; }',
             "begin_bridge",
             "trap end_bridge EXIT",
             "",
@@ -70,6 +74,15 @@ def build_launch_script(
             "",
         ]
     )
+
+
+def _read_existing_script(path: Path) -> str | None:
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024 * 1024:
+            return None
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return None
 
 
 def prepare_launch_script(home: Path | None = None) -> dict[str, Any]:
@@ -108,7 +121,7 @@ def prepare_launch_script(home: Path | None = None) -> dict[str, Any]:
             ]
         ).encode("utf-8")
     ).hexdigest()
-    if not script.is_file() or script.read_text(encoding="utf-8") != content:
+    if not script.is_file() or _read_existing_script(script) != content:
         descriptor, temporary = tempfile.mkstemp(prefix=".launch-", dir=str(data_dir))
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:

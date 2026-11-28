@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -21,13 +22,14 @@ def _state_path(home: Path) -> Path:
 
 def read_state(home: Path | None = None) -> dict[str, Any]:
     path = _state_path(home or user_home())
-    if path.is_symlink() or not path.is_file():
+    if path.is_symlink():
         return {}
     try:
-        if path.stat().st_size > MAX_STATE_BYTES:
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_STATE_BYTES:
             return {}
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 

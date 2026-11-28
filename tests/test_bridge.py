@@ -12,6 +12,7 @@ from nexonplug.bridge import (
     begin_callback,
     build_handler_script,
     callback_status,
+    cleanup_stale_bridge,
     end_callback,
 )
 
@@ -57,6 +58,9 @@ class BridgeTests(unittest.TestCase):
             self.assertIn("callback scheme=", script)
             self.assertIn("umask 077", script)
             self.assertIn("export PATH=/usr/bin:/bin", script)
+            self.assertIn("unset BASH_ENV", script)
+            self.assertIn('started=$(head -c 32 "$marker"', script)
+            self.assertNotIn("stat -c", script)
             self.assertGreater(
                 script.index("trap cleanup EXIT"),
                 script.index('[ -f "$marker" ]'),
@@ -73,6 +77,12 @@ class BridgeTests(unittest.TestCase):
             for filename in DESKTOP_FILES.values():
                 self.assertTrue((home / ".local/share/applications" / filename).is_file())
             self.assertTrue(callback_status(home)["active"])
+            desktop = (
+                home / ".local/share/applications" / DESKTOP_FILES["ngm"]
+            ).read_text(encoding="utf-8")
+            self.assertIn("/usr/bin/env -u BASH_ENV", desktop)
+            self.assertIn("-u LD_LIBRARY_PATH", desktop)
+            self.assertIn('"', desktop)
             end_callback(home)
             self.assertFalse(callback_status(home)["active"])
             self.assertFalse((home / ".local/share/nexonplug-decky/callback-handler.sh").exists())
@@ -90,6 +100,14 @@ class BridgeTests(unittest.TestCase):
             marker.write_text(str(now - TTL_SECONDS), encoding="utf-8")
             self.assertFalse(callback_status(home)["active"])
 
+    def test_callback_status_rejects_future_marker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            marker = home / ".local/share/nexonplug-decky" / MARKER_NAME
+            marker.parent.mkdir(parents=True)
+            marker.write_text(str(int(time.time()) + 120), encoding="utf-8")
+            self.assertFalse(callback_status(home)["active"])
+
     def test_begin_requires_both_targets(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
@@ -102,7 +120,7 @@ class BridgeTests(unittest.TestCase):
             self.assertIn("target", result["error"].lower())
 
     @patch("nexonplug.bridge._set_default", return_value=False)
-    def test_begin_cleans_up_when_xdg_mime_fails(self, _set_default):
+    def test_begin_cleans_up_when_registration_fails(self, _set_default):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
             make_home(home)
@@ -130,6 +148,54 @@ class BridgeTests(unittest.TestCase):
             self.assertNotIn("old.desktop", text)
             self.assertIn("x-scheme-handler/http=firefox.desktop;", text)
             self.assertIn("text/plain=editor.desktop;", text)
+
+    def test_begin_reuses_active_bridge(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            make_home(home)
+            first = begin_callback(home)
+            second = begin_callback(home)
+            self.assertTrue(first["ok"])
+            self.assertTrue(second["ok"])
+            self.assertTrue(second.get("reused"))
+
+    def test_end_restores_previous_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            make_home(home)
+            mimeapps = home / ".config/mimeapps.list"
+            mimeapps.parent.mkdir(parents=True)
+            mimeapps.write_text(
+                "[Default Applications]\nx-scheme-handler/ngm=official-ngm.desktop;\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(begin_callback(home)["ok"])
+            self.assertIn("nexonplug-decky-ngm.desktop", mimeapps.read_text(encoding="utf-8"))
+            end_callback(home)
+            text = mimeapps.read_text(encoding="utf-8")
+            self.assertIn("x-scheme-handler/ngm=official-ngm.desktop;", text)
+            self.assertNotIn("nexonplug-decky", text)
+
+    def test_cleanup_stale_removes_files_without_marker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            apps = home / ".local/share/applications"
+            apps.mkdir(parents=True)
+            for filename in DESKTOP_FILES.values():
+                (apps / filename).write_text("[Desktop Entry]\n", encoding="utf-8")
+            result = cleanup_stale_bridge(home)
+            self.assertFalse(result["skipped"])
+            for filename in DESKTOP_FILES.values():
+                self.assertFalse((apps / filename).exists())
+
+    def test_cleanup_stale_keeps_active_bridge(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            make_home(home)
+            self.assertTrue(begin_callback(home)["ok"])
+            result = cleanup_stale_bridge(home)
+            self.assertTrue(result["skipped"])
+            self.assertTrue(callback_status(home)["active"])
 
     def test_end_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temporary:
