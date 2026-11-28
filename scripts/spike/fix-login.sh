@@ -116,8 +116,29 @@ find_proton() {
 }
 
 find_runtime() {
-  local common="$1" name dir
-  for name in "SteamLinuxRuntime_sniper" "SteamLinuxRuntime_soldier" "SteamLinuxRuntime_4"; do
+  local proton="$1" common="$2" name dir manifest appid
+  local -a order=()
+  case "$(basename "$proton")" in
+    *"Proton 11"*)
+      order=("SteamLinuxRuntime_4" "SteamLinuxRuntime_sniper" "SteamLinuxRuntime_soldier")
+      ;;
+    *"Proton 10"*)
+      order=("SteamLinuxRuntime_sniper" "SteamLinuxRuntime_4" "SteamLinuxRuntime_soldier")
+      ;;
+    *)
+      manifest="$proton/toolmanifest.vdf"
+      if [ -f "$manifest" ]; then
+        appid="$(sed -n 's/.*"require_tool_appid"[[:space:]]*"\([0-9]*\)".*/\1/p' "$manifest" | head -n1)"
+        case "$appid" in
+          1628350) order=("SteamLinuxRuntime_sniper") ;;
+          4183110) order=("SteamLinuxRuntime_4") ;;
+          1391110) order=("SteamLinuxRuntime_soldier") ;;
+        esac
+      fi
+      order+=("SteamLinuxRuntime_sniper" "SteamLinuxRuntime_4" "SteamLinuxRuntime_soldier")
+      ;;
+  esac
+  for name in "${order[@]}"; do
     dir="$common/$name/_v2-entry-point"
     if [ -x "$dir" ]; then
       printf '%s\n' "$dir"
@@ -185,7 +206,7 @@ if [ "$MODE" = "url" ] || [ "$MODE" = "callback" ]; then
   [ -d "$PREFIX" ] || die "prefix not found"
   STEAM_ROOT="$(find_steam_root)" || die "Steam root not found"
   PROTON="$(find_proton "$STEAM_ROOT/steamapps/common")" || die "Proton not found"
-  RUNTIME="$(find_runtime "$STEAM_ROOT/steamapps/common")" || die "Steam Linux Runtime not found"
+  RUNTIME="$(find_runtime "$PROTON" "$STEAM_ROOT/steamapps/common")" || die "Steam Linux Runtime not found"
 
   run_win() {
     env STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_ROOT" \
@@ -216,7 +237,7 @@ PFX="$PREFIX/pfx"
 
 STEAM_ROOT="$(find_steam_root)" || die "Steam root not found"
 PROTON="$(find_proton "$STEAM_ROOT/steamapps/common")" || die "Proton not found"
-RUNTIME="$(find_runtime "$STEAM_ROOT/steamapps/common")" || die "Steam Linux Runtime not found"
+RUNTIME="$(find_runtime "$PROTON" "$STEAM_ROOT/steamapps/common")" || die "Steam Linux Runtime not found"
 
 log "prefix:  $PREFIX"
 log "pfx:     $PFX"
@@ -318,7 +339,7 @@ if [ "$HOST_HANDLERS" -eq 1 ]; then
 else
   log "  3. Launch Nexon Plug and try social login once."
   log "  4. In the browser, copy the ngm:// URL at the final page."
-  log "  5. Run: $SCRIPT_PATH url '<pasted url>'"
-  log "     The URL is passed once and is not logged."
+  log "  5. Run: $SCRIPT_PATH callback"
+  log "     Paste the URL at the hidden prompt. It is not logged or saved."
 fi
 log "  If the screen shows 20069 or a 24-hour notice, stop. Use Nexon ID or wait."
