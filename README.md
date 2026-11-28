@@ -2,7 +2,7 @@
 
 Unofficial SteamOS helper for running Nexon Plug on a Steam Deck.
 
-Status: P1 diagnostics scaffold. This is not affiliated with Nexon.
+Status: P1 diagnostics, automatic Steam shortcut, and temporary login callback bridge. This is not affiliated with Nexon.
 
 ## Scope
 
@@ -55,7 +55,9 @@ The plugin reads:
 
 When the plugin frontend loads, it also creates the Steam non-Steam shortcut automatically if it is missing. The shortcut uses `launch.sh` as a `%command%` wrapper so Steam keeps its Proton/runtime and the dedicated prefix. If automatic creation fails, the "비 Steam 바로가기 만들기" button retries.
 
-The "로그인 콜백" field accepts the `ngm://` URL from the host browser. It validates the scheme and passes the URL to the official NGM/NexonPlug once. The URL is not stored or logged. No client file is modified.
+The "자동 로그인 콜백" button registers a temporary `ngm://`/`nexonplug://` host bridge for 10 minutes. The browser returns to the official launcher automatically, so no text input is needed. The bridge validates the scheme, passes the URL to the official NGM/NexonPlug once, and removes itself after the callback, on unload, or after the 10-minute expiry. No token is stored or logged. No client file is modified.
+
+A manual `ngm://` URL field remains as a fallback. It validates the scheme and passes the URL to the official launcher once.
 
 It does not install the launcher, automate login, or bypass the 24-hour restriction.
 

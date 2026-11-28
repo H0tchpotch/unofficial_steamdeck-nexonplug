@@ -1,0 +1,72 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from nexonplug.bridge import (
+    DESKTOP_FILES,
+    MARKER_NAME,
+    begin_callback,
+    build_handler_script,
+    callback_status,
+    end_callback,
+)
+
+
+def make_home(home: Path) -> Path:
+    prefix = home / ".local/share/nexonplug-decky/compatdata"
+    for relative in (
+        "pfx/drive_c/Nexon/NexonPlug/NexonPlug.exe",
+        "pfx/drive_c/ProgramData/Nexon/NGM/NGM.exe",
+    ):
+        target = prefix / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"MZ")
+
+    steam = home / ".steam/steam"
+    proton = steam / "steamapps/common/Proton 11.0"
+    proton.mkdir(parents=True)
+    (proton / "proton").write_text("#!/bin/sh\n")
+    runtime = steam / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
+    runtime.parent.mkdir(parents=True)
+    runtime.write_text("#!/bin/sh\n")
+    return prefix
+
+
+class BridgeTests(unittest.TestCase):
+    def test_handler_script_has_validation_and_marker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            prefix = make_home(home)
+            script = build_handler_script(
+                home,
+                prefix,
+                home / ".steam/steam",
+                home / ".steam/steam/steamapps/common/Proton 11.0",
+                home / ".steam/steam/steamapps/common/SteamLinuxRuntime_4/_v2-entry-point",
+            )
+            self.assertIn(MARKER_NAME, script)
+            self.assertIn("16384", script)
+            self.assertIn("NGM.exe", script)
+            self.assertIn("NexonPlug.exe", script)
+            self.assertIn("STEAM_COMPAT_DATA_PATH", script)
+
+    @patch("nexonplug.bridge._set_default", return_value=True)
+    def test_begin_and_end_callback(self, _set_default):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            make_home(home)
+            result = begin_callback(home)
+            self.assertTrue(result["ok"])
+            self.assertTrue((home / ".local/share/nexonplug-decky" / MARKER_NAME).is_file())
+            for filename in DESKTOP_FILES.values():
+                self.assertTrue((home / ".local/share/applications" / filename).is_file())
+            self.assertTrue(callback_status(home)["active"])
+            end_callback(home)
+            self.assertFalse(callback_status(home)["active"])
+            for filename in DESKTOP_FILES.values():
+                self.assertFalse((home / ".local/share/applications" / filename).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

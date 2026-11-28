@@ -10,6 +10,11 @@ if str(PLUGIN_DIR) not in sys.path:
 
 import decky  # noqa: E402
 
+from nexonplug.bridge import (  # noqa: E402
+    begin_callback as begin_callback_bridge,
+    callback_status as callback_bridge_status,
+    end_callback as end_callback_bridge,
+)
 from nexonplug.callback import host_target, windows_target  # noqa: E402
 from nexonplug.launch import prepare_launch_script as prepare_launch  # noqa: E402
 from nexonplug.status import (  # noqa: E402
@@ -96,9 +101,11 @@ class Plugin:
         decky.logger.info("Nexon Plug for Deck loaded")
 
     async def _unload(self):
+        await asyncio.to_thread(end_callback_bridge)
         decky.logger.info("Nexon Plug for Deck unloaded")
 
     async def _uninstall(self):
+        await asyncio.to_thread(end_callback_bridge)
         decky.logger.info("Nexon Plug for Deck uninstalled")
 
     async def get_status(self):
@@ -120,6 +127,17 @@ class Plugin:
     async def prepare_launch_script(self):
         """Write a wrapper script that launches the official Nexon Plug."""
         return await asyncio.to_thread(prepare_launch)
+
+    async def begin_callback(self):
+        """Register a temporary host URL bridge for the login callback."""
+        return await asyncio.to_thread(begin_callback_bridge)
+
+    async def end_callback(self):
+        """Remove the temporary host URL bridge."""
+        return await asyncio.to_thread(end_callback_bridge)
+
+    async def callback_status(self):
+        return await asyncio.to_thread(callback_bridge_status)
 
     async def submit_callback(self, url: str):
         """Pass a validated official callback URL to the official launcher."""

@@ -41,10 +41,25 @@ type PreparedLaunch = {
   error?: string;
 };
 
+type BridgeResult = {
+  ok: boolean;
+  error?: string;
+  expires_at?: number;
+  handler?: string;
+};
+
+type BridgeStatus = {
+  active: boolean;
+  expires_at: number | null;
+};
+
 const getStatus = callable<[], Status>("get_status");
 const getLogTail = callable<[number], string>("get_log_tail");
 const submitCallback = callable<[string], CallbackResult>("submit_callback");
 const prepareLaunch = callable<[], PreparedLaunch>("prepare_launch_script");
+const beginCallback = callable<[], BridgeResult>("begin_callback");
+const endCallback = callable<[], BridgeResult>("end_callback");
+const getCallbackStatus = callable<[], BridgeStatus>("callback_status");
 
 const SHORTCUT_APP_TYPE = 1073741824;
 
@@ -133,6 +148,9 @@ function Content() {
   const [callbackResult, setCallbackResult] = useState<CallbackResult | null>(null);
   const [shortcutBusy, setShortcutBusy] = useState(false);
   const [shortcutResult, setShortcutResult] = useState("");
+  const [bridge, setBridge] = useState<BridgeStatus | null>(null);
+  const [bridgeBusy, setBridgeBusy] = useState(false);
+  const [bridgeMessage, setBridgeMessage] = useState("");
 
   async function refresh() {
     if (busy) return;
@@ -157,6 +175,45 @@ function Content() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function refreshBridge() {
+    try {
+      setBridge(await getCallbackStatus());
+    } catch {
+      setBridge(null);
+    }
+  }
+
+  async function enableBridge() {
+    if (bridgeBusy) return;
+    setBridgeBusy(true);
+    setBridgeMessage("");
+    try {
+      const result = await beginCallback();
+      if (!result.ok) throw new Error(result.error ?? "자동 콜백을 켜지 못했습니다.");
+      setBridge({ active: true, expires_at: result.expires_at ?? null });
+      setBridgeMessage("자동 콜백이 켜졌습니다. 넥슨플러그에서 로그인하세요.");
+    } catch (err) {
+      setBridgeMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBridgeBusy(false);
+    }
+  }
+
+  async function disableBridge() {
+    if (bridgeBusy) return;
+    setBridgeBusy(true);
+    setBridgeMessage("");
+    try {
+      await endCallback();
+      setBridge({ active: false, expires_at: null });
+      setBridgeMessage("자동 콜백을 껐습니다.");
+    } catch (err) {
+      setBridgeMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBridgeBusy(false);
     }
   }
 
@@ -194,7 +251,10 @@ function Content() {
 
   useEffect(() => {
     void refresh();
+    void refreshBridge();
     void ensureShortcut().catch(() => undefined);
+    const timer = setInterval(() => void refreshBridge(), 10000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -265,7 +325,51 @@ function Content() {
         </PanelSectionRow>
       </PanelSection>
 
-      <PanelSection title="로그인 콜백">
+      <PanelSection title="자동 로그인 콜백">
+        <PanelSectionRow>
+          <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>
+            브라우저가 <code>ngm://</code>로 돌아오면 자동으로 공식 런처에 전달합니다.
+            로그인 동안만 10분간 활성화됩니다.
+          </div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <StatusRow
+            label="상태"
+            value={bridge?.active ? "활성 (10분 제한)" : "꺼짐"}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={bridgeBusy || Boolean(bridge?.active)}
+            onClick={() => void enableBridge()}
+          >
+            {bridgeBusy ? "처리 중…" : "자동 콜백 켜기"}
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={bridgeBusy || !bridge?.active}
+            onClick={() => void disableBridge()}
+          >
+            자동 콜백 끄기
+          </ButtonItem>
+        </PanelSectionRow>
+        {bridgeMessage && (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>{bridgeMessage}</div>
+          </PanelSectionRow>
+        )}
+        <PanelSectionRow>
+          <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
+            핸들러는 로그인 동안만 등록되고 만료 후 동작하지 않습니다. URL/토큰은 저장하거나
+            로그에 남기지 않습니다.
+          </div>
+        </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="수동 로그인 콜백 (fallback)">
         <PanelSectionRow>
           <TextField
             label="ngm:// URL"

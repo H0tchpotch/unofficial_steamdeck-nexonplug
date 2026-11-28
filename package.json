@@ -1,6 +1,6 @@
 {
   "name": "nexonplug-decky",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Unofficial SteamOS helper for running Nexon Plug on a Steam Deck.",
   "type": "module",
   "scripts": {
