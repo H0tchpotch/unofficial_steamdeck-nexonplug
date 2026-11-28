@@ -11,6 +11,7 @@ if str(PLUGIN_DIR) not in sys.path:
 import decky  # noqa: E402
 
 from nexonplug.callback import host_target, windows_target  # noqa: E402
+from nexonplug.launch import prepare_launch_script as prepare_launch  # noqa: E402
 from nexonplug.status import (  # noqa: E402
     collect_status,
     find_prefix,
@@ -115,6 +116,10 @@ class Plugin:
             "error": error,
             "redacted": redact_url(url) if ok else "invalid",
         }
+
+    async def prepare_launch_script(self):
+        """Write a wrapper script that launches the official Nexon Plug."""
+        return await asyncio.to_thread(prepare_launch)
 
     async def submit_callback(self, url: str):
         """Pass a validated official callback URL to the official launcher."""

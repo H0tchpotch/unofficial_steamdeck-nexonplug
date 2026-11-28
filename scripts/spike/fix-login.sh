@@ -26,8 +26,13 @@ usage() {
   cat <<'EOF'
 Usage:
   fix-login.sh [--prefix PATH] [--host-handlers] [--apply]
+  fix-login.sh launch
   fix-login.sh callback
   fix-login.sh url <ngm://... | nexonplug://...>
+
+Modes:
+  launch           Launch the official NexonPlug.exe in the prefix.
+  callback         Read the callback URL with hidden input and pass it once.
 
 Options:
   --prefix PATH    Compatdata directory (the parent of pfx) or the pfx directory.
@@ -69,6 +74,11 @@ while (($#)); do
       MODE="url"
       URL="${2:-}"
       shift 2 || true
+      break
+      ;;
+    launch)
+      MODE="launch"
+      shift
       break
       ;;
     callback)
@@ -252,6 +262,12 @@ run_win() {
       STEAM_COMPAT_DATA_PATH="$PREFIX" \
       "$RUNTIME" --verb=waitforexitandrun -- "$PROTON/proton" waitforexitandrun "$@"
 }
+
+if [ "$MODE" = "launch" ]; then
+  log "launching NexonPlug.exe"
+  run_win 'C:\Nexon\NexonPlug\NexonPlug.exe'
+  exit 0
+fi
 
 reg_add() {
   # reg_add <key> [reg add arguments...]

@@ -30,9 +30,87 @@ type CallbackResult = {
   redacted?: string;
 };
 
+type PreparedLaunch = {
+  ok: boolean;
+  path?: string;
+  dir?: string;
+  target?: string;
+  startDir?: string;
+  proton?: string;
+  runtime?: string;
+  error?: string;
+};
+
 const getStatus = callable<[], Status>("get_status");
 const getLogTail = callable<[number], string>("get_log_tail");
 const submitCallback = callable<[string], CallbackResult>("submit_callback");
+const prepareLaunch = callable<[], PreparedLaunch>("prepare_launch_script");
+
+const SHORTCUT_APP_TYPE = 1073741824;
+
+function findShortcut(name: string, target?: string): number | null {
+  const w = window as any;
+  for (const app of w.appStore?.allApps ?? []) {
+    if (app.app_type !== SHORTCUT_APP_TYPE) continue;
+    if (app.display_name === name) return app.appid;
+    if (target) {
+      try {
+        const details = w.appDetailsStore?.GetAppDetails(app.appid);
+        const exe = (details?.strShortcutExe ?? "").replace(/^"|"$/g, "");
+        if (exe === target) return app.appid;
+      } catch {
+        // appDetailsStore may not be ready yet
+      }
+    }
+  }
+  return null;
+}
+
+async function waitForApp(appid: number): Promise<void> {
+  const w = window as any;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (w.appStore?.GetAppOverviewByAppID?.(appid)) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+let shortcutPromise: Promise<string> | null = null;
+
+async function ensureShortcut(): Promise<string> {
+  if (shortcutPromise) return shortcutPromise;
+  shortcutPromise = (async () => {
+    const prepared = await prepareLaunch();
+    if (!prepared.ok || !prepared.path || !prepared.target) {
+      throw new Error(prepared.error ?? "실행 스크립트를 만들지 못했습니다.");
+    }
+    const apps = (window as any).SteamClient?.Apps;
+    if (!apps) throw new Error("SteamClient API를 사용할 수 없습니다.");
+
+    let appid = findShortcut("NexonPlug", prepared.target);
+    if (!appid) {
+      const created: number = await apps.AddShortcut(
+        "NexonPlug",
+        prepared.target,
+        prepared.startDir ?? "",
+        "",
+      );
+      if (!Number.isInteger(created) || created === 0) {
+        throw new Error("Steam이 바로가기를 만들지 못했습니다.");
+      }
+      appid = created;
+      await waitForApp(created);
+    }
+
+    await apps.SetShortcutName(appid, "NexonPlug");
+    await apps.SetShortcutExe(appid, prepared.target);
+    await apps.SetShortcutStartDir(appid, prepared.startDir ?? "");
+    await apps.SetShortcutLaunchOptions(appid, `"${prepared.path}" %command%`);
+    return `Steam 라이브러리에 등록됨 (appid ${appid})`;
+  })().finally(() => {
+    shortcutPromise = null;
+  });
+  return shortcutPromise;
+}
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
@@ -53,6 +131,8 @@ function Content() {
   const [callbackUrl, setCallbackUrl] = useState("");
   const [callbackBusy, setCallbackBusy] = useState(false);
   const [callbackResult, setCallbackResult] = useState<CallbackResult | null>(null);
+  const [shortcutBusy, setShortcutBusy] = useState(false);
+  const [shortcutResult, setShortcutResult] = useState("");
 
   async function refresh() {
     if (busy) return;
@@ -99,8 +179,22 @@ function Content() {
     }
   }
 
+  async function createShortcut() {
+    if (shortcutBusy) return;
+    setShortcutBusy(true);
+    setShortcutResult("");
+    try {
+      setShortcutResult(await ensureShortcut());
+    } catch (err) {
+      setShortcutResult(err instanceof Error ? err.message : String(err));
+    } finally {
+      setShortcutBusy(false);
+    }
+  }
+
   useEffect(() => {
     void refresh();
+    void ensureShortcut().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -145,6 +239,29 @@ function Content() {
           <ButtonItem layout="below" onClick={() => void refresh()}>
             상태 새로고침
           </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title="Steam 바로가기">
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            disabled={shortcutBusy}
+            onClick={() => void createShortcut()}
+          >
+            {shortcutBusy ? "만드는 중…" : "비 Steam 바로가기 만들기"}
+          </ButtonItem>
+        </PanelSectionRow>
+        {shortcutResult && (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, lineHeight: 1.4, ...wrap }}>{shortcutResult}</div>
+          </PanelSectionRow>
+        )}
+        <PanelSectionRow>
+          <div style={{ fontSize: 11, lineHeight: 1.35, opacity: 0.75, ...wrap }}>
+            Steam 라이브러리의 비 Steam 게임에 NexonPlug 타일이 생깁니다. 기존 타일이 있으면
+            새로 만들지 않습니다.
+          </div>
         </PanelSectionRow>
       </PanelSection>
 
@@ -231,9 +348,15 @@ function Content() {
   );
 }
 
-export default definePlugin(() => ({
-  name: "Nexon Plug for Deck",
-  titleView: <div className={staticClasses.Title}>Nexon Plug for Deck</div>,
-  content: <Content />,
-  icon: <FaPlug />,
-}));
+export default definePlugin(() => {
+  void ensureShortcut().catch((err) => {
+    console.warn("NexonPlug shortcut setup:", err);
+  });
+
+  return {
+    name: "Nexon Plug for Deck",
+    titleView: <div className={staticClasses.Title}>Nexon Plug for Deck</div>,
+    content: <Content />,
+    icon: <FaPlug />,
+  };
+});
