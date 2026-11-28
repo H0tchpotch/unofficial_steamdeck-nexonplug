@@ -22,8 +22,9 @@ class CallbackValidationTests(unittest.TestCase):
         self.assertFalse(ok)
 
     def test_rejects_whitespace(self):
-        ok, _ = validate_callback_url("ngm://a b")
-        self.assertFalse(ok)
+        for value in ("ngm://a b", " ngm://a", "ngm://a ", "ngm://a\n"):
+            ok, _ = validate_callback_url(value)
+            self.assertFalse(ok, value)
 
     def test_rejects_quotes(self):
         ok, _ = validate_callback_url('ngm://a"b')

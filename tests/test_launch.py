@@ -48,6 +48,7 @@ class LaunchScriptTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertEqual(result["target"], str(exe))
             self.assertEqual(result["startDir"], str(exe.parent))
+            self.assertEqual(len(result["configHash"]), 64)
             script = Path(result["path"])
             self.assertTrue(script.is_file())
             self.assertIn(str(prefix), script.read_text(encoding="utf-8"))

@@ -8,6 +8,7 @@ from nexonplug.bridge import (
     DESKTOP_FILES,
     MARKER_NAME,
     TTL_SECONDS,
+    _set_default,
     begin_callback,
     build_handler_script,
     callback_status,
@@ -74,6 +75,7 @@ class BridgeTests(unittest.TestCase):
             self.assertTrue(callback_status(home)["active"])
             end_callback(home)
             self.assertFalse(callback_status(home)["active"])
+            self.assertFalse((home / ".local/share/nexonplug-decky/callback-handler.sh").exists())
             for filename in DESKTOP_FILES.values():
                 self.assertFalse((home / ".local/share/applications" / filename).exists())
 
@@ -109,11 +111,49 @@ class BridgeTests(unittest.TestCase):
             for filename in DESKTOP_FILES.values():
                 self.assertFalse((home / ".local/share/applications" / filename).exists())
 
+    def test_set_default_updates_only_the_scheme(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            mimeapps = home / ".config/mimeapps.list"
+            mimeapps.parent.mkdir(parents=True)
+            mimeapps.write_text(
+                "[Default Applications]\n"
+                "x-scheme-handler/http=firefox.desktop;\n"
+                "x-scheme-handler/ngm=old.desktop;\n"
+                "[Added Associations]\n"
+                "text/plain=editor.desktop;\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(_set_default(home, "nexonplug-decky-ngm.desktop", "ngm"))
+            text = mimeapps.read_text(encoding="utf-8")
+            self.assertIn("x-scheme-handler/ngm=nexonplug-decky-ngm.desktop;", text)
+            self.assertNotIn("old.desktop", text)
+            self.assertIn("x-scheme-handler/http=firefox.desktop;", text)
+            self.assertIn("text/plain=editor.desktop;", text)
+
     def test_end_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)
             self.assertTrue(end_callback(home)["ok"])
             self.assertTrue(end_callback(home)["ok"])
+
+    def test_end_removes_mimeapps_entries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            mimeapps = home / ".config/mimeapps.list"
+            mimeapps.parent.mkdir(parents=True)
+            mimeapps.write_text(
+                "[Default Applications]\n"
+                "x-scheme-handler/ngm=nexonplug-decky-ngm.desktop;\n"
+                "x-scheme-handler/http=firefox.desktop;\n"
+                "x-scheme-handler/nexonplug=other.desktop;nexonplug-decky-nexonplug.desktop\n",
+                encoding="utf-8",
+            )
+            end_callback(home)
+            text = mimeapps.read_text(encoding="utf-8")
+            self.assertNotIn("nexonplug-decky", text)
+            self.assertIn("x-scheme-handler/http=firefox.desktop;", text)
+            self.assertIn("x-scheme-handler/nexonplug=other.desktop", text)
 
 
 if __name__ == "__main__":

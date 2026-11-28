@@ -9,7 +9,8 @@ Status: P1 diagnostics, automatic Steam shortcut, and temporary login callback b
 - Launch the official Nexon Plug client.
 - Show read-only diagnostics: prefix, Proton, runtime, browser, logs.
 - Fix the Wine prefix browser association in the P0 spike.
-- Pass the official login callback URL to the official launcher on request.
+- Pass the official login callback URL to the official launcher automatically while Nexon Plug runs.
+- Cache the generated launcher hash so repeat plugin loads skip Steam shortcut setup.
 
 ## Not supported
 
@@ -43,7 +44,7 @@ The ZIP is written to `release/NexonPlug.zip`.
 3. Install `NexonPlug.zip` from the developer ZIP installer.
 4. Open the plugin from the Quick Access Menu.
 
-## P1 diagnostics and manual callback
+## P1 diagnostics and login callback
 
 The plugin reads:
 
@@ -71,7 +72,7 @@ chmod +x scripts/spike/fix-login.sh
 ./scripts/spike/fix-login.sh --apply
 ```
 
-Default flow is a manual callback: fix the browser association, log in in the host browser, then pass the `ngm://` URL through the hidden `callback` prompt. Global URL handlers are opt-in only.
+Default flow is a manual callback: fix the browser association, log in in the host browser, then pass the `ngm://` URL through the hidden `callback` prompt. The spike is a fallback for debugging only; the Decky plugin uses the automatic bridge. Global URL handlers are opt-in only.
 
 ## Security
 
@@ -79,7 +80,9 @@ Default flow is a manual callback: fix the browser association, log in in the ho
 - No client files are modified.
 - No credentials or cookies are collected.
 - Callback URLs are validated and never logged.
-- The URL bridge exists only while the launcher runs.
+- The URL bridge exists only while the launcher runs and removes its `mimeapps.list` entries on exit.
+- State and launcher files use atomic writes; the state file rejects symlinks and oversized JSON.
+- No network service, telemetry, background scan, or polling runs.
 - Runtime dependencies: `npm audit --omit=dev` reports 0 vulnerabilities.
 - Build with `npm ci --ignore-scripts` and verify release `SHA256SUMS`.
 

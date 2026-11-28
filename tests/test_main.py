@@ -64,6 +64,13 @@ class MainTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         run.assert_not_called()
 
+    def test_whitespace_callback_is_rejected_without_subprocess(self):
+        with patch("main.subprocess.run") as run:
+            for value in (" ngm://login", "ngm://login ", "ngm://log in"):
+                result = main._deliver_callback(value)
+                self.assertFalse(result["ok"], value)
+        run.assert_not_called()
+
     def test_callback_uses_official_target_and_env(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)

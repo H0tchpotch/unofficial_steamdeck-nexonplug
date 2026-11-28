@@ -18,16 +18,15 @@ def validate_callback_url(url: str) -> tuple[bool, str]:
     """Return (ok, error). Never include the URL in the error."""
     if not isinstance(url, str):
         return False, "URL must be a string."
-    value = url.strip()
-    if not value:
+    if not url:
         return False, "URL is empty."
-    if len(value) > MAX_URL_LENGTH:
+    if len(url) > MAX_URL_LENGTH:
         return False, "URL is too long."
-    if FORBIDDEN_CHARACTERS.search(value):
+    if FORBIDDEN_CHARACTERS.search(url):
         return False, "URL contains forbidden characters."
-    if not SCHEME_PATTERN.match(value):
+    if not SCHEME_PATTERN.match(url):
         return False, "URL does not start with a valid scheme."
-    scheme = value.split(":", 1)[0].lower()
+    scheme = url.split(":", 1)[0].lower()
     if scheme not in ALLOWED_SCHEMES:
         return False, "Unsupported URL scheme."
     return True, ""

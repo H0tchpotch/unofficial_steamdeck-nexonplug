@@ -17,7 +17,12 @@ from nexonplug.bridge import (  # noqa: E402
 )
 from nexonplug.callback import host_target, windows_target  # noqa: E402
 from nexonplug.launch import prepare_launch_script as prepare_launch  # noqa: E402
-from nexonplug.state import get_shortcut_appid, set_shortcut_appid  # noqa: E402
+from nexonplug.state import (  # noqa: E402
+    get_shortcut_appid,
+    get_shortcut_state,
+    set_shortcut_appid,
+    set_shortcut_state,
+)
 from nexonplug.status import (  # noqa: E402
     collect_status,
     find_prefix,
@@ -151,6 +156,13 @@ class Plugin:
 
     async def set_shortcut_appid(self, appid: int):
         await asyncio.to_thread(set_shortcut_appid, appid)
+        return True
+
+    async def get_shortcut_state(self):
+        return await asyncio.to_thread(get_shortcut_state)
+
+    async def set_shortcut_state(self, appid: int, config_hash: str):
+        await asyncio.to_thread(set_shortcut_state, appid, config_hash)
         return True
 
     async def begin_callback(self):

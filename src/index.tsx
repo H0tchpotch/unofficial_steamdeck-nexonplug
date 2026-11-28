@@ -30,9 +30,15 @@ type PreparedLaunch = {
   dir?: string;
   target?: string;
   startDir?: string;
+  configHash?: string;
   proton?: string;
   runtime?: string;
   error?: string;
+};
+
+type ShortcutState = {
+  appid: number | null;
+  configHash: string | null;
 };
 
 type CleanupResult = {
@@ -43,8 +49,8 @@ type CleanupResult = {
 const getStatus = callable<[], Status>("get_status");
 const getLogTail = callable<[number], string>("get_log_tail");
 const prepareLaunch = callable<[], PreparedLaunch>("prepare_launch_script");
-const getSavedShortcutAppid = callable<[], number | null>("get_shortcut_appid");
-const saveShortcutAppid = callable<[number], boolean>("set_shortcut_appid");
+const getShortcutState = callable<[], ShortcutState>("get_shortcut_state");
+const saveShortcutState = callable<[number, string], boolean>("set_shortcut_state");
 const endCallback = callable<[], CleanupResult>("end_callback");
 
 const SHORTCUT_APP_TYPE = 1073741824;
@@ -111,11 +117,31 @@ async function ensureShortcut(force = false): Promise<string> {
     if (!prepared.ok || !prepared.path || !prepared.target) {
       throw new Error(prepared.error ?? "실행 스크립트를 만들지 못했습니다.");
     }
+    if (!prepared.configHash) {
+      throw new Error("바로가기 설정 해시를 만들지 못했습니다.");
+    }
+
     const w = window as any;
     const apps = w.SteamClient?.Apps;
     if (!apps) throw new Error("SteamClient API를 사용할 수 없습니다.");
 
-    let appid = await getSavedShortcutAppid().catch(() => null);
+    const saved: ShortcutState = await getShortcutState().catch(() => ({
+      appid: null,
+      configHash: null,
+    }));
+
+    // Fast path: the shortcut and the generated launch setup are unchanged.
+    if (
+      !force &&
+      saved.appid &&
+      saved.configHash === prepared.configHash &&
+      w.appStore?.GetAppOverviewByAppID?.(saved.appid)
+    ) {
+      shortcutReady = true;
+      return "Steam 바로가기 준비됨";
+    }
+
+    let appid = saved.appid;
     if (appid && w.appStore && !w.appStore.GetAppOverviewByAppID?.(appid)) {
       appid = null;
     }
@@ -164,7 +190,7 @@ async function ensureShortcut(force = false): Promise<string> {
       // Resolution override is best-effort; the launcher still runs.
     }
     try {
-      await saveShortcutAppid(appid);
+      await saveShortcutState(appid, prepared.configHash);
     } catch {
       // The shortcut still works for this session; retry on next load.
     }

@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 DATA_REL = Path(".local/share/nexonplug-decky")
-APPLICATIONS_REL = Path(".local/share/applications")
 HOST_HANDLERS = (
     "nexonplug-decky-ngm.desktop",
     "nexonplug-decky-nexonplug.desktop",
@@ -35,6 +34,23 @@ def user_home() -> Path:
         return Path(decky.DECKY_USER_HOME)
     except Exception:
         return Path.home()
+
+
+def _xdg_dir(variable: str, fallback: Path) -> Path:
+    value = os.environ.get(variable)
+    if value:
+        candidate = Path(value)
+        if candidate.is_absolute():
+            return candidate
+    return fallback
+
+
+def applications_dir(home: Path) -> Path:
+    return _xdg_dir("XDG_DATA_HOME", home / ".local/share") / "applications"
+
+
+def mimeapps_path(home: Path) -> Path:
+    return _xdg_dir("XDG_CONFIG_HOME", home / ".config") / "mimeapps.list"
 
 
 def find_steam_root(home: Path) -> Path | None:
@@ -130,7 +146,7 @@ def collect_status(home: Path | None = None) -> dict[str, Any]:
             or (prefix / "drive_c/Nexon/NexonPlug/NexonPlug.exe").is_file()
         )
     )
-    applications = home / APPLICATIONS_REL
+    applications = applications_dir(home)
     return {
         "home": str(home),
         "data_dir": str(data_dir),
@@ -158,7 +174,7 @@ def redact_log(text: str) -> str:
 def read_log_tail(lines: int = 30, home: Path | None = None) -> str:
     home = home or user_home()
     log_dir = home / DATA_REL / "logs"
-    if not log_dir.is_dir():
+    if log_dir.is_symlink() or not log_dir.is_dir():
         return "로그 파일이 없습니다."
     root = log_dir.resolve()
     files: list[Path] = []

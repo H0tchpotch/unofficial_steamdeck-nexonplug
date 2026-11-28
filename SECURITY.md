@@ -9,8 +9,11 @@
 - It executes only the official Nexon Plug/NGM with validated `ngm://` or `nexonplug://` URLs.
 - The temporary URL bridge is enabled only while the Steam launch wrapper runs and is removed on exit.
 - Callback URLs are validated and never logged. The bridge log stores only the scheme and length.
+- The temporary bridge removes its `.desktop` files, handler, marker, and matching `mimeapps.list` defaults on exit.
 - The backend strips process-injection environment variables (`BASH_ENV`, `ENV`, `LD_PRELOAD`, `LD_AUDIT`, `PYTHONPATH`, `PYTHONSTARTUP`, and related) before launching Proton.
-- Files written by the backend use atomic replacement and restrictive permissions.
+- Files written by the backend use atomic replacement and restrictive permissions. The state file rejects symlinks and oversized JSON.
+- The shortcut setup is skipped when the saved config hash matches the generated launcher.
+- No network service, proxy, telemetry, or background scan runs.
 
 ## Residual risks
 
@@ -22,6 +25,16 @@ These are inherent to the environment and cannot be fully fixed inside the plugi
 4. **Decky Loader trust.** Decky Loader itself runs plugins with system access. This plugin avoids root, but a compromised Decky Loader or another root plugin is outside this project's boundary.
 5. **Nexon server-side controls.** The 24-hour login restriction and account protections are Nexon policies. The plugin does not bypass them.
 6. **Build-time dependencies.** `npm audit --omit=dev` reports 0 runtime vulnerabilities. The full audit reports moderate issues in `glob`/`minimatch` through `@decky/rollup`; no fixed version is available. These are build-time only. Use `npm ci --ignore-scripts`, build in CI or a container, and never ship `node_modules`.
+
+## SteamOS and Decky Loader
+
+These are platform-level risks. The plugin cannot fix them.
+
+1. **SteamOS kernel and firmware vulnerabilities.** SteamOS updates ship Linux kernel and graphics fixes. Install SteamOS updates from Valve. The plugin does not patch or replace system libraries.
+2. **Compromised certificate authorities.** The October 2026 eMudhra intermediate CA compromise required OS and browser trust-store updates. The plugin makes no TLS connections and does not manage certificates. Keep SteamOS and the browser updated.
+3. **Decky Loader trust.** Decky Loader runs every plugin backend as the `deck` user. A malicious or compromised plugin has the same access. Install plugins only from sources you trust.
+4. **User-writable plugin directory.** Decky installs plugins under the home directory. Any same-user process can modify plugin files. This is inherent to Decky, not specific to this plugin.
+5. **No root.** This plugin does not request `_root` and does not write outside the user's home directory. It avoids `sudo`, systemd units, and system-wide MIME registration.
 
 ## Supply chain
 

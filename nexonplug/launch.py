@@ -6,6 +6,7 @@ running, then removes it on exit. No permanent global URL handler is left.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shlex
 import tempfile
@@ -97,6 +98,16 @@ def prepare_launch_script(home: Path | None = None) -> dict[str, Any]:
         pass
     script = data_dir / "launch.sh"
     content = build_launch_script(prefix, steam, proton[1], runtime[1], BRIDGE_CLI)
+    config_hash = hashlib.sha256(
+        "\0".join(
+            [
+                content,
+                str(target),
+                str(target.parent),
+                "1600x1000",
+            ]
+        ).encode("utf-8")
+    ).hexdigest()
     if not script.is_file() or script.read_text(encoding="utf-8") != content:
         descriptor, temporary = tempfile.mkstemp(prefix=".launch-", dir=str(data_dir))
         try:
@@ -116,6 +127,7 @@ def prepare_launch_script(home: Path | None = None) -> dict[str, Any]:
         "dir": str(data_dir),
         "target": str(target),
         "startDir": str(target.parent),
+        "configHash": config_hash,
         "proton": proton[0],
         "runtime": runtime[0],
     }
