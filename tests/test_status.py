@@ -86,6 +86,30 @@ class StatusTests(unittest.TestCase):
             found = find_proton(home)
             self.assertEqual(found[0], "Proton 11.0")
 
+    def test_ge_proton_11_is_preferred(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            official = home / "steamapps/common/Proton 11.0"
+            official.mkdir(parents=True)
+            (official / "proton").write_text("#!/bin/sh\n")
+            ge = home / "compatibilitytools.d/GE-Proton11-3"
+            ge.mkdir(parents=True)
+            (ge / "proton").write_text("#!/bin/sh\n")
+            found = find_proton(home)
+            self.assertEqual(found[0], "GE-Proton11-3")
+
+    def test_ge_proton_10_does_not_override_official_11(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            official = home / "steamapps/common/Proton 11.0"
+            official.mkdir(parents=True)
+            (official / "proton").write_text("#!/bin/sh\n")
+            ge = home / "compatibilitytools.d/GE-Proton10-25"
+            ge.mkdir(parents=True)
+            (ge / "proton").write_text("#!/bin/sh\n")
+            found = find_proton(home)
+            self.assertEqual(found[0], "Proton 11.0")
+
     def test_missing_required_runtime_is_not_substituted(self):
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary)

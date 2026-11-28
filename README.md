@@ -58,6 +58,8 @@ When the plugin frontend loads, it creates or reuses the Steam non-Steam shortcu
 
 The launch wrapper enables a temporary `ngm://`/`nexonplug://` host bridge when Nexon Plug starts and removes it when the launcher exits. The browser returns to the official launcher automatically, so no text input is needed. The bridge validates the scheme, passes the URL to the official NGM/NexonPlug once, cleans up on success or failure, and expires after 10 minutes if nothing arrives. No token is stored or logged. No client file is modified.
 
+If GE-Proton 11 or newer is installed under `compatibilitytools.d`, the plugin prefers it. GE-Proton 11-3 contains Wine-Wayland/Steam Input double-input fixes that matter for Nexon launchers on SteamOS.
+
 If an external login page fails or the browser is stuck, close the browser and use the "로그인 취소/브리지 정리" button, then restart Nexon Plug. If the 24-hour restriction or 20069 appears, do not retry; use Nexon ID or wait.
 
 It does not install the launcher, automate login, or bypass the 24-hour restriction.

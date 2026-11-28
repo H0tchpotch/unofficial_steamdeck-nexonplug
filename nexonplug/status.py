@@ -81,24 +81,49 @@ def find_prefix(home: Path) -> Path | None:
     return None
 
 
+def _compatibility_tools(steam: Path) -> list[Path]:
+    root = steam / "compatibilitytools.d"
+    try:
+        tools = [directory for directory in root.glob("*") if (directory / "proton").is_file()]
+    except OSError:
+        return []
+    def mtime(directory: Path) -> float:
+        try:
+            return directory.stat().st_mtime
+        except OSError:
+            return 0.0
+    tools.sort(key=mtime, reverse=True)
+    return tools
+
+
+def _ge_major(name: str) -> int:
+    match = re.match(r"GE-Proton(\d+)-", name, re.IGNORECASE)
+    return int(match.group(1)) if match else 0
+
+
 def find_proton(steam: Path | None) -> tuple[str, Path] | None:
     if not steam:
         return None
+    tools = _compatibility_tools(steam)
+    ge = [directory for directory in tools if "ge-proton" in directory.name.lower()]
+    if ge:
+        best = max(ge, key=lambda directory: _ge_major(directory.name))
+        if _ge_major(best.name) >= 11:
+            return best.name, best
     common = steam / "steamapps/common"
     for name in PROTON_NAMES:
         directory = common / name
         if (directory / "proton").is_file():
             return name, directory
-    for directory in sorted((steam / "compatibilitytools.d").glob("*")):
-        if (directory / "proton").is_file():
-            return directory.name, directory
+    for directory in tools:
+        return directory.name, directory
     return None
 
 
 def _required_runtime_name(proton_name: str, proton_dir: Path) -> str | None:
-    if "Proton 11" in proton_name:
+    if "Proton 11" in proton_name or "Proton11" in proton_name:
         return "SteamLinuxRuntime_4"
-    if "Proton 10" in proton_name:
+    if "Proton 10" in proton_name or "Proton10" in proton_name:
         return "SteamLinuxRuntime_sniper"
     manifest = proton_dir / "toolmanifest.vdf"
     try:
