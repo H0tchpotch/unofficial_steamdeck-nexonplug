@@ -28,6 +28,8 @@ class LaunchScriptTests(unittest.TestCase):
         self.assertIn("export PATH=/usr/bin:/bin", script)
         self.assertIn("unset BASH_ENV", script)
         self.assertIn("python_bin=/usr/bin/python3", script)
+        self.assertIn("SteamAppId=%s SteamGameId=%s", script)
+        self.assertIn("export SteamGameId=", script)
 
     def test_prepare_launch_script(self):
         with tempfile.TemporaryDirectory() as temporary:

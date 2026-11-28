@@ -53,6 +53,8 @@ def build_launch_script(
             'mkdir -p "$log_dir"',
             'bridge_log="$log_dir/bridge.log"',
             '[ -L "$bridge_log" ] && rm -f "$bridge_log"',
+            'printf \'%s env SteamAppId=%s SteamGameId=%s SteamOverlayGameId=%s\\n\' "$(date -Is)" "${SteamAppId:-}" "${SteamGameId:-}" "${SteamOverlayGameId:-}" >> "$bridge_log" 2>/dev/null || true',
+            'if [ -z "${SteamGameId:-}" ] || [ "${SteamGameId}" = "0" ]; then export SteamGameId="${SteamAppId:-0}"; fi',
             "python_bin=/usr/bin/python3",
             '[ -x "$python_bin" ] || python_bin=python3',
             f"bridge_cli={bridge}",
