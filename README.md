@@ -2,13 +2,14 @@
 
 Unofficial SteamOS helper for running Nexon Plug on a Steam Deck.
 
-Status: P0 spike. This is not affiliated with Nexon.
+Status: P1 diagnostics scaffold. This is not affiliated with Nexon.
 
 ## Scope
 
 - Launch the official Nexon Plug client.
-- Configure the Wine prefix so the official browser login can work.
-- Optionally pass the official login callback URL to the official launcher.
+- Show read-only diagnostics: prefix, Proton, runtime, browser, logs.
+- Fix the Wine prefix browser association in the P0 spike.
+- Pass the official login callback URL to the official launcher on request.
 
 ## Not supported
 
@@ -16,8 +17,45 @@ Status: P0 spike. This is not affiliated with Nexon.
 - Anti-cheat or security bypass.
 - Login, OTP, or installer automation.
 - Cookie, token, or credential storage.
+- The 24-hour Nexon login restriction bypass.
 
-## P0 spike
+## Build
+
+Requires Node.js and npm.
+
+```bash
+npm install
+npm run build
+```
+
+Package a Decky install ZIP:
+
+```powershell
+pwsh -File scripts/package.ps1
+```
+
+The ZIP is written to `release/NexonPlug.zip`.
+
+## Install (Decky)
+
+1. Open Decky Loader settings.
+2. Enable Developer mode.
+3. Install `NexonPlug.zip` from the developer ZIP installer.
+4. Open the plugin from the Quick Access Menu.
+
+## P1 diagnostics
+
+The plugin reads:
+
+- Nexon Plug prefix and `NexonPlug.exe`.
+- Steam root, Proton, and required Steam Linux Runtime.
+- Host browser (`xdg-open`, Firefox, Chromium, Chrome, Brave).
+- Optional host URL handlers.
+- Recent log lines with callback URLs and tokens redacted.
+
+It does not write to the prefix or launch the client in P1.
+
+## P0 login spike
 
 See `scripts/spike/README.md`.
 
@@ -27,8 +65,22 @@ chmod +x scripts/spike/fix-login.sh
 ./scripts/spike/fix-login.sh --apply
 ```
 
-The default flow is a manual callback: fix the browser association, log in in the host browser, then pass the `ngm://` URL through the hidden `callback` prompt. Global URL handlers are opt-in only.
+Default flow is a manual callback: fix the browser association, log in in the host browser, then pass the `ngm://` URL through the hidden `callback` prompt. Global URL handlers are opt-in only.
+
+## Security
+
+- No `_root` flag; the backend runs as the deck user.
+- No client files are modified.
+- No credentials or cookies are collected.
+- Callback URLs are validated and never logged.
+- Host URL handlers are opt-in.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## License
 
-MIT. See `LICENSE` when added.
+MIT. See `LICENSE`.

@@ -1,0 +1,46 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from nexonplug.status import collect_status, read_log_tail
+
+
+class StatusTests(unittest.TestCase):
+    def test_detects_prefix_and_runtime(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            prefix = home / ".local/share/nexonplug-decky/compatdata"
+            exe = prefix / "pfx/drive_c/Nexon/NexonPlug/NexonPlug.exe"
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"MZ")
+
+            steam = home / ".steam/steam"
+            proton = steam / "steamapps/common/Proton 11.0"
+            proton.mkdir(parents=True)
+            (proton / "proton").write_text("#!/bin/sh\n")
+            runtime = steam / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
+            runtime.parent.mkdir(parents=True)
+            runtime.write_text("#!/bin/sh\n")
+
+            status = collect_status(home)
+            self.assertEqual(status["prefix"], str(prefix))
+            self.assertTrue(status["nexon_plug_installed"])
+            self.assertEqual(status["proton"]["name"], "Proton 11.0")
+            self.assertEqual(status["runtime"]["name"], "SteamLinuxRuntime_4")
+
+    def test_log_tail_redacts_callback(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            log_dir = home / ".local/share/nexonplug-decky/logs"
+            log_dir.mkdir(parents=True)
+            (log_dir / "launch.log").write_text(
+                "start\nngm://login/callback?token=secret-value\nend\n"
+            )
+            text = read_log_tail(30, home)
+            self.assertIn("start", text)
+            self.assertNotIn("secret-value", text)
+            self.assertIn("[redacted callback]", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

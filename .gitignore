@@ -3,3 +3,6 @@ dist/
 release/
 *.log
 docs/private/
+
+__pycache__/
+*.pyc
